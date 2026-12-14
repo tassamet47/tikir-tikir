@@ -250,7 +250,7 @@ export const PIECES = {
     params: [{ k: 'n', name: 'Kat', o: [['3', 3], ['4', 4], ['6', 6]] }],
     def: { n: 0 },
     build(o) {
-      const P = new Parts(), n = o.n, Lz = 1.1, g = 0.24, sl = 0.12, D = 0.27, bh = 0.045;
+      const P = new Parts(), n = o.n, Lz = 1.1, g = 0.24, sl = 0.12, D = 0.38, bh = 0.045;
       let y = 0; const route = []; let exit;
       const tops = [], bots = [];
       for (let k = 0; k < n; k++) {
@@ -258,7 +258,7 @@ export const PIECES = {
         const za = even ? (k ? -g : 0) : Lz + g, zb = even ? Lz : (last ? 0 : 0);
         const len = Math.abs(zb - za), y0 = y, y1 = y0 - sl * len;
         const f = t => V3(0, y0 + (y1 - y0) * t, za + (zb - za) * t);
-        sweep(P.get('walnut'), f, grooveProf(GW, WH, bh), { capStart: k > 0 });
+        sweep(P.get('walnut'), f, even ? grooveProf(GW, WH, bh, null, 5, 0.12) : grooveProf(GW, 0.12, bh, null, 5, WH), { capStart: k > 0 });
         route.push(...routeOf(f)); tops.push(y0); bots.push(y1);
         if (last) exit = { p: f(1), yaw: even ? 0 : Math.PI };
         y = y1 - D;
@@ -268,8 +268,8 @@ export const PIECES = {
       const endBox = (zWall, zIn, yTop, yBot) => {
         const h = yTop - yBot, cy = (yTop + yBot) / 2, zc = (zWall + zIn) / 2, zl = Math.abs(zWall - zIn);
         box(P.get('walnut'), V3(0, cy, zWall + Math.sign(zWall - zIn) * wt / 2), V3(bw * 2 + wt * 2, h, wt));
-        box(P.get('walnut'), V3(bw + wt / 2, cy, zc), V3(wt, h, zl + 0.02));
-        box(P.get('walnut'), V3(-bw - wt / 2, cy, zc), V3(wt, h, zl + 0.02));
+        box(P.get('glass'), V3(bw + wt / 2, cy, zc), V3(wt, h, zl + 0.02));   // şeffaf akrilik: içi görünsün
+        box(P.get('glass'), V3(-bw - wt / 2, cy, zc), V3(wt, h, zl + 0.02));
       };
       // ön uç (z = Lz..Lz+g): 0→1, 2→3 ... düşüşleri
       let fTop = -Infinity, fBot = Infinity, bTop = -Infinity, bBot = Infinity;
@@ -325,10 +325,10 @@ export const PIECES = {
     params: [{ k: 'd', name: 'Yön', o: [['Sola', 1], ['Sağa', -1]] }, { k: 'n', name: 'Tur', o: [['1', 1], ['1,5', 1.5], ['2', 2]] }],
     def: { d: 0, n: 1 },
     build(o) {
-      const P = new Parts(), d = o.d, n = o.n, Rh = 0.5, pitch = 0.5;
+      const P = new Parts(), d = o.d, n = o.n, Rh = 0.5, pitch = 0.62;
       const f = t => { const ph = TAU * n * t; return V3(d * (Rh - Rh * Math.cos(ph)), -pitch * n * t, Rh * Math.sin(ph)); };
-      const hs = t => WH + 0.12 * Math.min(1, 6 * t, 6 * (1 - t));
-      sweep(P.get('plastic3'), f, t => d > 0 ? grooveProf(GW, hs(t), 0.08, null, 5, WH) : grooveProf(GW, WH, 0.08, null, 5, hs(t)), { bank: t => d * 0.22 * Math.min(1, 5 * t, 5 * (1 - t)), step: 0.03 });
+      const hs = t => WH;
+      sweep(P.get('plastic3'), f, t => d > 0 ? grooveProf(GW, hs(t), 0.08, null, 5, WH) : grooveProf(GW, WH, 0.08, null, 5, hs(t)), { bank: t => d * 0.3 * Math.min(1, 5 * t, 5 * (1 - t)), step: 0.03 });
       cyl(P.get('dowel', false), V3(d * Rh, -pitch * n - 0.3, 0), V3(d * Rh, 0.25, 0), 0.05);
       return { parts: P.out(), exit: exitOf(f), route: routeOf(f, 0.06), posts: [], disk: { c: V3(d * Rh, 0, 0), r: Rh + 0.26 } };
     }

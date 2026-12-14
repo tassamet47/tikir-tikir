@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { PIECES, ORDER, R, layout, buildPiece, encode, decode, vals } from './track.js?v=2';
+import { PIECES, ORDER, R, layout, buildPiece, encode, decode, vals } from './track.js?v=3';
 const layoutF = layout;
 import { snd, SCALES } from './audio.js?v=2';
 
@@ -257,7 +257,7 @@ function rebuild(focus) {
   sun.shadow.camera.updateProjectionMatrix();
   scene.fog.near = r * 4.5; scene.fog.far = r * 12;
   ground.position.x = c.x; ground.position.z = c.z; ground.scale.setScalar(Math.max(1, r / 5));
-  L.box = box; L.center = c; L.radius = r;
+  L.box = box; L.center = c; L.radius = r; refreshOccluders();
   // çakışma uyarısı
   if (L.bad.size) { $('warn').hidden = false; $('warnT').textContent = `${L.bad.size} parça birbirinin içinden geçiyor`; } else $('warn').hidden = true;
   if (focus === 'fit') fitCam(true);
@@ -654,25 +654,98 @@ function updCamera(dt) {
     const k = camFollow.init ? 1 - Math.exp(-dt * 2) : 1; camFollow.init = true;
     camera.position.lerp(goal, k); controls.target.lerp(c, k); camera.lookAt(controls.target); return;
   }
-  // lider takibi
-  let lead = null;
-  for (const m of marbles) if (!m.out && !m.fin && (!lead || m.s > lead.s)) lead = m;
-  let tgt;
-  if (!lead) { const f = L.list[L.list.length - 1]; tgt = new THREE.Vector3(0, 0, 0.9).applyMatrix4(f.m); }
-  else {
-    // takip edilen bilyenin çevresindeki diğerlerini de kadraja al
-    tgt = lead.pos.clone(); let n = 1;
-    for (const m of marbles) if (m !== lead && !m.out && !m.fin && m.pos.distanceTo(lead.pos) < 0.7) { tgt.addScaledVector(m.pos, 0.35); n += 0.35; }
-    tgt.multiplyScalar(1 / n);
-  }
-  const i = lead ? lead.pi : L.prog.length - 1, a = L.prog[Math.max(0, i - 6)].p, b = L.prog[Math.min(L.prog.length - 1, i + 6)].p;
-  const d = b.clone().sub(a); d.y = 0; if (d.lengthSq() > 0.0004) camFollow.dir.lerp(d.normalize(), 1 - Math.exp(-dt * 1.5)).normalize();
-  const side = new THREE.Vector3(-camFollow.dir.z, 0, camFollow.dir.x);
+  // lider takibi: öndeki bilyeleri gören en iyi açıyı arar
+  const act = marbles.filter(m => !m.out && !m.fin).sort((x, y) => y.s - x.s);
+  const lead = act[0] || null;
   const vert = camera.aspect < 1;
-  const goal = tgt.clone().addScaledVector(camFollow.dir, vert ? -1.5 : -1.9).addScaledVector(side, vert ? 0.6 : 1.0).add(new THREE.Vector3(0, vert ? 1.55 : 1.3, 0));
-  if (!camFollow.init) { camFollow.init = true; camFollow.t.copy(tgt); camFollow.p.copy(goal); }
-  camFollow.t.lerp(tgt, 1 - Math.exp(-dt * 5)); camFollow.p.lerp(goal, 1 - Math.exp(-dt * 2.2));
-  camera.position.copy(camFollow.p); controls.target.copy(camFollow.t); camera.lookAt(camFollow.t);
+  let tgt, targets = [];
+  if (!lead) { const f = L.list[L.list.length - 1]; tgt = new THREE.Vector3(0, 0, 0.9).applyMatrix4(f.m); targets = [tgt.clone()]; }
+  else {
+    targets = act.slice(0, 3).filter(m => m.pos.distanceTo(lead.pos) < 1.4).map(m => m.pos);
+    tgt = lead.pos.clone(); let n = 1;
+    for (let j = 1; j < targets.length; j++) { tgt.addScaledVector(targets[j], 0.5); n += 0.5; }
+    tgt.multiplyScalar(1 / n);
+    // biraz ileriye bak: bilyenin gideceği yer de görünsün
+    const ah = L.prog[Math.min(L.prog.length - 1, lead.pi + 5)].p; tgt.lerp(ah, 0.15);
+  }
+  let spread = 0; for (const p of targets) spread = Math.max(spread, p.distanceTo(tgt));
+  // dikey ekranda yatay görüş dar: yayılan bilyeleri sığdıracak uzaklık
+  const hf = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.min(1, camera.aspect));
+  const baseD = Math.min(3.8, Math.max(vert ? 1.75 : 2.1, (Math.min(1.4, spread) + R * 3) / Math.tan(hf) * 0.95));
+  // yol yönü (yatay)
+  const i = lead ? lead.pi : L.prog.length - 1, a = L.prog[Math.max(0, i - 8)].p, b = L.prog[Math.min(L.prog.length - 1, i + 8)].p;
+  const d = b.clone().sub(a); d.y = 0; if (d.lengthSq() > 0.0004) camFollow.dir.lerp(d.normalize(), 1 - Math.exp(-dt * 1.5)).normalize();
+  if (!camFollow.init) {
+    camFollow.init = true; camFollow.t.copy(tgt); camFollow.dist = baseD; camFollow.dk = 1;
+    camFollow.u = sph(camFollow.dir, 0, 50); camFollow.goalU = camFollow.u.clone(); camFollow.next = 0;
+  }
+  camFollow.t.lerp(tgt, 1 - Math.exp(-dt * 5));
+  camFollow.next -= dt;
+  if (camFollow.next <= 0) { camFollow.next = (camFollow.sr && camFollow.sr.i) ? 0 : camFollow.fast ? 0.08 : 0.18; chooseView(camFollow.t, targets, baseD); }
+  camFollow.u.lerp(camFollow.goalU, 1 - Math.exp(-dt * (camFollow.fast ? 6 : 2.6))).normalize();
+  camFollow.dist += (baseD * camFollow.dk - camFollow.dist) * (1 - Math.exp(-dt * 2));
+  camera.position.copy(camFollow.t).addScaledVector(camFollow.u, camFollow.dist);
+  controls.target.copy(camFollow.t); camera.lookAt(camFollow.t);
+}
+// yön vektörü: yolun arkası (az=0) etrafında yatay açı az, yükseklik el (derece)
+function sph(dir, az, el) {
+  const back = dir.clone().multiplyScalar(-1), ca = Math.cos(az * Math.PI / 180), sa = Math.sin(az * Math.PI / 180);
+  const h = new THREE.Vector3(back.x * ca - back.z * sa, 0, back.x * sa + back.z * ca).normalize();
+  const ce = Math.cos(el * Math.PI / 180); return new THREE.Vector3(h.x * ce, Math.sin(el * Math.PI / 180), h.z * ce);
+}
+const camRay = new THREE.Raycaster(); let occList = [];
+function refreshOccluders() {
+  occList = pickables.filter(m => !['glass', 'check'].includes(m.userData.part.mat)).map(m => {
+    const s = m.geometry.boundingSphere.clone().applyMatrix4(m.parent.matrix); return { m, s };
+  });
+  trackG.children.forEach(m => { if (m.userData.own && m.geometry) { m.geometry.computeBoundingSphere(); occList.push({ m, s: m.geometry.boundingSphere.clone() }); } });
+}
+const UPR = new THREE.Vector3(0, R * 0.75, 0);
+function pointSeen(from, p, near) {
+  const dir = p.clone().sub(from), dist = dir.length(); camRay.set(from, dir.normalize()); camRay.far = dist - R * 1.1;
+  return !camRay.intersectObjects(near, false).length;
+}
+function seen(from, targets, near) {
+  let n = 0;
+  for (const p of targets) if (pointSeen(from, p, near) && pointSeen(from, p.clone().add(UPR), near)) n++;
+  return n;
+}
+const AZ = [0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180, 45, -45, 135, -135], EL = [50, 62, 38, 75, 26, 86, 14];
+function chooseView(t, targets, D) {
+  const t0 = performance.now(); try { return chooseView0(t, targets, D); } finally { camFollow.cvN = (camFollow.cvN || 0) + 1; camFollow.cvT = (camFollow.cvT || 0) + performance.now() - t0; camFollow.cvMax = Math.max(camFollow.cvMax || 0, performance.now() - t0); }
+}
+function chooseView0(t, targets, D) {
+  const near = occList.filter(o => o.s.center.distanceTo(t) - o.s.radius < D * 1.5 + 0.4).map(o => o.m);
+  const cands = [];
+  // mevcut açı (süreklilik) + ızgara
+  cands.push({ u: camFollow.goalU.clone(), dk: camFollow.dk, pref: 0 });
+  const ideal = sph(camFollow.dir, 0, 50);
+  for (const dk of [1, 1.5, 0.65]) for (const el of EL) for (const az of AZ) {
+    const u = sph(camFollow.dir, az, el);
+    const pref = u.angleTo(ideal) * 0.8 + u.angleTo(camFollow.goalU) * 1.2 + Math.abs(1 - dk) * 0.7 + 0.15;
+    cands.push({ u, dk, pref });
+  }
+  cands.sort((x, y) => x.pref - y.pref);
+  // önce lideri (ilk hedef) tam gören, sonra en çok bilyeyi gören açı.
+  // Süre sınırı aşılırsa arama bir sonraki çağrıda kaldığı yerden sürer (sıra hep aynı).
+  const tb = performance.now(), full = 10 + targets.length - 1;
+  const sr = camFollow.sr || (camFollow.sr = { i: 0, best: null, bestN: -1 });
+  if (sr.i >= cands.length) { sr.i = 0; sr.best = null; sr.bestN = -1; }
+  let found = null;
+  for (; sr.i < cands.length; sr.i++) {
+    if (performance.now() - tb > 4.5) break;
+    const c = cands[sr.i], from = t.clone().addScaledVector(c.u, D * c.dk);
+    const lv = pointSeen(from, targets[0], near) && pointSeen(from, targets[0].clone().add(UPR), near);
+    const n = lv ? 10 + seen(from, targets.slice(1), near) : 0;
+    if (n === full) { found = c; break; }
+    if (n > sr.bestN) { sr.bestN = n; sr.best = c; }
+  }
+  if (found) { camFollow.goalU.copy(found.u); camFollow.dk = found.dk; sr.i = 0; sr.best = null; sr.bestN = -1; }
+  else if (sr.i >= cands.length && sr.best) { camFollow.goalU.copy(sr.best.u); camFollow.dk = sr.best.dk; }
+  else if (sr.best && sr.bestN >= 10) { camFollow.goalU.copy(sr.best.u); camFollow.dk = sr.best.dk; }
+  // şu anki kamera lideri göremiyorsa hızlı geç
+  const lv0 = pointSeen(camera.position, targets[0], near);
+  camFollow.fast = !lv0;
 }
 
 /* ---------- döngü ---------- */
@@ -895,8 +968,27 @@ setTimeout(() => loadPhysics().catch(() => { }), 1500);
 
 // test kancaları
 window.__tt = {
-  S, get L() { return L; }, get marbles() { return marbles; }, get race() { return race; }, get mode() { return mode; },
+  S, camFollow, get L() { return L; }, get marbles() { return marbles; }, get race() { return race; }, get mode() { return mode; },
   startRace, stopRace, encode, decode, parseAiTrack, autoFix, bad(p) { const T = decode(p); const l = layoutF(T); return [...l.bad].map(i => i + T[i].t); }, rebuild, setTrack(p) { S.track = decode(p); sel = -1; rebuild('fit'); }, select(i) { sel = i; rebuild(i); }, addPiece, camera, controls, renderer,
+  // takip kamerası testi: öndeki 3 bilye karede mi, bir parçanın arkasında mı?
+  visTest(sec, dt = 1 / 30) {
+    const ray = new THREE.Raycaster(), stats = {}, nd = new THREE.Vector3(); let k = 0;
+    const occ = pickables.filter(m => !['glass', 'check', 'startBanner', 'dowel'].includes(m.userData.part.mat));
+    for (let t = 0; t < sec && race && !race.done; t += dt) {
+      stepRace(dt); updCamera(dt); camera.updateMatrixWorld();
+      if (++k % 3 || !race.started) continue;
+      const act = marbles.filter(m => !m.out && !m.fin).sort((x, y) => y.s - x.s).slice(0, 3);
+      act.forEach((m, j) => {
+        const ty = S.track[L.prog[m.pi].i].t, key = ty + (j ? '' : '*');
+        const st = stats[key] || (stats[key] = [0, 0, 0]); st[1]++;
+        nd.copy(m.pos).project(camera); const inF = Math.abs(nd.x) < 0.92 && Math.abs(nd.y) < 0.92 && nd.z < 1;
+        const occA = occList.map(o => o.m), hid = !(pointSeen(camera.position, m.pos, occA) && pointSeen(camera.position, m.pos.clone().add(UPR), occA)), hits = [];
+        if (inF && !hid) st[0]++; else if (!inF) st[2]++;
+        if (false) { const li = L.prog[m.pi].i, loc = m.pos.clone().applyMatrix4(L.list[li].m.clone().invert()); (stats.dbg = stats.dbg || []).push(loc.y.toFixed(2) + '/' + loc.z.toFixed(2) + ':' + (hits[0].object.userData.i === li ? 'self-' + hits[0].object.userData.part.mat : 'p' + hits[0].object.userData.i) + ':' + hits[0].distance.toFixed(1)); }
+      });
+    }
+    return stats;
+  },
   // fizik hızlı simülasyon: render etmeden ilerlet
   async sim(sec, dt = 1 / 30) { for (let t = 0; t < sec && race && !race.done; t += dt) stepRace(dt); return race ? { t: race.t, done: race.done } : null; },
 };

@@ -1,5 +1,5 @@
 // Tıkır Tıkır · sesler (hepsi WebAudio ile anında üretilir, dosya yok)
-let ctx = null, master, comp, recDest, noiseBuf, roll = null;
+let ctx = null, master, comp, recDest, noiseBuf;
 const lastT = { glass: 0, wood: 0 }; let budget = 0, budgetT = 0;
 export const snd = {
   on: true,
@@ -16,19 +16,19 @@ export const snd = {
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0); let b = 0;
     for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = (b + 0.04 * w) / 1.04; d[i] = b * 3.2 + w * 0.12; }
-    // yuvarlanma uğultusu: sürekli çalan filtreli gürültü, seviyesi bilye hızına göre
-    const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
-    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 520; bp.Q.value = 0.9;
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800;
-    const g = ctx.createGain(); g.gain.value = 0;
-    src.connect(bp); bp.connect(lp); lp.connect(g); g.connect(master); src.start();
-    roll = { g, bp };
+
   },
-  // yuvarlanma: lv 0..1, br 0..1 (parlaklık: cam/plastik daha tiz)
-  roll(lv, br = 0) {
-    if (!ctx || !roll) return; const t = ctx.currentTime;
-    roll.g.gain.setTargetAtTime(this.on ? Math.min(0.5, lv * 0.5) : 0, t, 0.06);
-    roll.bp.frequency.setTargetAtTime(420 + lv * 500 + br * 900, t, 0.1);
+  roll() { },
+  // yuvarlanma: sürekli uğultu yerine ahşapta tek tek, kısık "tıkır" taneleri
+  grain(v, br = 0) {
+    if (!ctx || !this.on) return; const t = ctx.currentTime;
+    if (t - budgetT > 0.1) { budgetT = t; budget = 0; } if (budget > 9) return; budget++;
+    const vol = (0.025 + Math.min(1, v) * 0.06);
+    const o = ctx.createOscillator(), g = ctx.createGain(), lp = ctx.createBiquadFilter();
+    o.type = 'triangle'; o.frequency.value = (br ? 520 : 230) + Math.random() * (br ? 260 : 120);
+    lp.type = 'lowpass'; lp.frequency.value = br ? 2200 : 1200;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
+    o.connect(lp); lp.connect(g); g.connect(master); o.start(t); o.stop(t + 0.05);
   },
   // bilye bilyeye çarptı: cam "tık"
   glass(v) {

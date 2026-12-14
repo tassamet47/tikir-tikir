@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { PIECES, ORDER, R, layout, buildPiece, encode, decode, vals } from './track.js?v=1';
+import { PIECES, ORDER, R, layout, buildPiece, encode, decode, vals } from './track.js?v=2';
 const layoutF = layout;
-import { snd, SCALES } from './audio.js?v=1';
+import { snd, SCALES } from './audio.js?v=2';
 
 const $ = id => document.getElementById(id);
 const body = document.body;
@@ -39,6 +39,54 @@ const PRESETS = [
   { id: 'buyuk', ad: 'Büyük Tur', d: 'Her parçadan biraz. Uzun ve heyecanlı bir yarış.', p: 'w2-v01-s11-d11-h1-t1-c0-v10-x0-m1' },
 ];
 
+
+/* ---------- yapay zeka bağlantısı: ?parca=dalga.4,viraj.sag,huni.sol&renk=kirmizi,mavi&bilye=2&isim=Ali,Ayse&ad=... ---------- */
+const fold = s => String(s || '').toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c').replace(/â/g, 'a').replace(/[^a-z0-9]/g, '');
+const SOL = { d: 0 }, SAG = { d: 1 };
+const AI = {
+  duz: ['d', { kisa: { L: 0 }, orta: { L: 1 }, uzun: { L: 2 }, hafif: { e: 0 }, egimli: { e: 1 }, dik: { e: 2 } }],
+  viraj: ['v', { sol: SOL, sola: SOL, sag: SAG, saga: SAG, ceyrek: { a: 0 }, yarim: { a: 1 }, u: { a: 1 } }],
+  dalga: ['w', { 2: { k: 0 }, 4: { k: 1 }, 6: { k: 2 }, kisa: { k: 0 }, orta: { k: 1 }, uzun: { k: 2 } }],
+  merdiven: ['m', { 3: { n: 0 }, 5: { n: 1 }, 8: { n: 2 }, kisa: { n: 0 }, orta: { n: 1 }, uzun: { n: 2 } }],
+  zikzak: ['z', { 3: { n: 0 }, 4: { n: 1 }, 6: { n: 2 }, kisa: { n: 0 }, orta: { n: 1 }, uzun: { n: 2 } }],
+  huni: ['h', { sol: SOL, sola: SOL, sag: SAG, saga: SAG }],
+  sarmal: ['s', { sol: SOL, sola: SOL, sag: SAG, saga: SAG, 1: { n: 0 }, 15: { n: 1 }, 2: { n: 2 } }],
+  cam: ['t', { kisa: { h: 0 }, orta: { h: 1 }, uzun: { h: 2 } }],
+  metalofon: ['x', { neseli: { g: 0 }, gizemli: { g: 1 }, yukselen: { g: 2 } }],
+  civi: ['c', { kisa: { n: 0 }, uzun: { n: 1 } }],
+};
+const AI_ALIAS = { duzrampa: 'duz', rampa: 'duz', d: 'duz', camboru: 'cam', boru: 'cam', tup: 'cam', civitahtasi: 'civi', plinko: 'civi', spiral: 'sarmal', zikzakkule: 'zikzak', kule: 'zikzak', ksilofon: 'metalofon', ksilafon: 'metalofon', ziller: 'metalofon', basamak: 'merdiven', donus: 'viraj', kivrim: 'dalga' };
+const COLOR_ALIAS = { kirmizi: 'k', mavi: 'm', sari: 's', yesil: 'y', mor: 'o', turuncu: 't', pembe: 'p', turkuaz: 'u', beyaz: 'b', siyah: 'z', red: 'k', blue: 'm', yellow: 's', green: 'y', purple: 'o', orange: 't', pink: 'p', cyan: 'u', white: 'b', black: 'z' };
+function parseAiTrack(str) {
+  const out = [{ t: 'S' }];
+  String(str || '').split(/[,;|\s]+/).filter(Boolean).slice(0, 30).forEach(tok => {
+    const bits = tok.split(/[.:_]/).map(fold).filter(Boolean); if (!bits.length) return;
+    let name = bits[0]; name = AI_ALIAS[name] || name;
+    if (!AI[name]) name = Object.keys(AI).find(k => name.startsWith(k)) || name;
+    const def = AI[name]; if (!def) return;
+    const p = { ...PIECES[def[0]].def };
+    bits.slice(1).forEach(b => { const o = def[1][b] || def[1][b.replace(/^(\d+)\D.*$/, '$1')]; if (o) Object.assign(p, o); });
+    out.push({ t: def[0], p });
+  });
+  out.push({ t: 'F' });
+  return out;
+}
+// çakışmaları çöz: dönen parçaların yönünü çevir, olmazsa araya kısa rampa koy
+function autoFix(track) {
+  let best = layout(track).bad.size; if (!best) return 0; const start = best;
+  for (let pass = 0; pass < 3 && best; pass++) for (let i = 1; i < track.length - 1 && best; i++) {
+    const pc = track[i]; if (!PIECES[pc.t].params?.some(q => q.k === 'd')) continue;
+    const old = pc.p.d ?? 0; pc.p = { ...pc.p, d: old ? 0 : 1 };
+    const b = layout(track).bad.size; if (b < best) best = b; else pc.p = { ...pc.p, d: old };
+  }
+  for (let tries = 0; tries < 6 && best; tries++) {
+    const bad = [...layout(track).bad].filter(i => i > 0 && i < track.length - 1); if (!bad.length) break;
+    track.splice(bad[bad.length - 1], 0, { t: 'd', p: { L: 1, e: 1 } });
+    best = layout(track).bad.size;
+  }
+  return start - best;
+}
+
 /* ---------- durum ---------- */
 const S = {
   track: decode(PRESETS[0].p),
@@ -49,7 +97,23 @@ let sel = -1, undo = [], L = null;
 const saved = LS('state');
 if (saved) { try { if (saved.p !== undefined) S.track = decode(saved.p); Object.assign(S.racers, saved.racers || {}); ['grav', 'sound', 'shadow'].forEach(k => saved[k] !== undefined && (S[k] = saved[k])); } catch (e) { } }
 let fromLink = false;
+let fromAi = null;
+(function readAi() {
+  const h = new URLSearchParams(location.search + '&' + location.hash.slice(1).replace(/^\?/, ''));
+  if (!h.get('parca')) return;
+  const tr = parseAiTrack(h.get('parca')); if (tr.length < 3) return;
+  const fixed = autoFix(tr); S.track = tr; fromLink = true; fromAi = { ad: (h.get('ad') || '').slice(0, 40), fixed };
+  const cs = (h.get('renk') || '').split(/[,;|]+/).map(x => COLOR_ALIAS[fold(x)]).filter((k, i, arr) => k && arr.indexOf(k) === i).slice(0, 8);
+  const ns = (h.get('isim') || '').split(/[,;|]+/).map(x => x.trim().slice(0, 16));
+  if (cs.length >= 2) S.racers.on = cs;
+  else if (ns.filter(Boolean).length >= 2) S.racers.on = COLORS.slice(0, Math.min(8, ns.filter(Boolean).length)).map(c => c.k);
+  const per = parseInt(h.get('bilye'), 10); if (per >= 1 && per <= 4) S.racers.per = per;
+  S.racers.names = {}; ns.forEach((n, i) => { if (n && S.racers.on[i]) S.racers.names[S.racers.on[i]] = n; });
+  if (fromAi.ad) S.msg = fromAi.ad;
+  try { history.replaceState(null, '', location.pathname + '#p=' + encode(S.track) + '&r=' + S.racers.on.join('') + S.racers.per + (Object.keys(S.racers.names).length ? '&n=' + encodeURIComponent(S.racers.on.map(k => S.racers.names[k] || '').join('|')) : '')); } catch (e) { }
+})();
 (function readHash() {
+  if (fromAi) return;
   const h = new URLSearchParams(location.hash.slice(1)); if (!h.has('p')) return;
   S.track = decode(h.get('p')); fromLink = true;
   const r = h.get('r');
@@ -471,8 +535,10 @@ function stepRace(dt) {
   gateCols.forEach(g => { if (g.open && g.mesh) { g.open = Math.min(1, g.open + dt * 3); g.mesh.position.y = g.open * 0.5; } });
   bars.forEach(b => { if (b.glow > 0) { b.glow = Math.max(0, b.glow - dt * 3); b.mesh.material.emissiveIntensity = b.glow * 0.9; } });
   // ses: yuvarlanma
-  let rl = 0, n = 0; for (const m of marbles) { if (m.out) continue; n++; rl += Math.min(1, Math.hypot(m.v.x, m.v.z, m.v.y) / 3); }
-  snd.roll(race.started ? rl / Math.max(1, Math.sqrt(n * 2)) : 0, 0);
+  if (race.started) for (const m of marbles) {
+    if (m.out || m.fin) continue; const sp = Math.hypot(m.v.x, m.v.z, m.v.y);
+    if (sp > 0.25 && Math.random() < sp * dt * scale * 5) { const mat = PIECES[S.track[L.prog[m.pi].i].t].mat || 'wood'; snd.grain(sp / 3.4, mat.startsWith('plastic') || mat === 'glass' || mat === 'metal' ? 1 : 0); }
+  }
   // bitti mi?
   const left = marbles.filter(m => !m.fin && !m.out).length;
   if (race.started && !race.endT && (left === 0 || race.t > 150)) race.endT = race.t;
@@ -777,12 +843,52 @@ $('mFrame').onclick = () => { closeModals(); fitCam(false); };
 $('mHelp').onclick = () => openModal('mHelpM');
 $('mClear').onclick = () => { if (mode !== 'edit') return; S.track = decode(''); sel = 0; commit('fit'); closeModals(); toast('Parkur boşaldı. Alttan parça ekle.'); };
 
+
+/* ---------- yapay zekaya parkur kurdur ---------- */
+const SITE = 'https://tassamet47.github.io/tikir-tikir/';
+function aiText(wish) {
+  const w = wish || 'heyecanlı, sürprizli bir bilye yarışı parkuru';
+  return `Tıkır Tıkır sitesinde (ücretsiz, reklamsız bir bilye parkuru oyunu) şu isteğe göre bir bilye yarışı parkuru kuran tek bir bağlantı hazırla: "${w}"\n\n` +
+    `Biçim: ${SITE}?parca=PARÇALAR&renk=RENKLER&bilye=SAYI&isim=İSİMLER&ad=PARKUR_ADI\n\n` +
+    `PARÇALAR: virgülle ayrılır, boşluk yok, sırayla uç uca eklenir (başlangıç kapısı ve bitiş çizgisi kendiliğinden gelir). Parçanın seçenekleri adından sonra nokta ile yazılır:\n` +
+    `- duz (düz rampa): kisa/orta/uzun, hafif/egimli/dik → duz.uzun.dik\n` +
+    `- viraj: sol/sag, ceyrek/yarim (yarim = U dönüşü) → viraj.sag.yarim\n` +
+    `- dalga (kıvrımlı oluk): 2/4/6 kıvrım → dalga.4\n` +
+    `- merdiven (basamaklardan zıplayarak iner): 3/5/8 basamak → merdiven.5\n` +
+    `- zikzak (kat kat inen kule): 3/4/6 kat → zikzak.4\n` +
+    `- huni (bilyeler dönerek ortadaki delikten düşer): sol/sag → huni.sol\n` +
+    `- sarmal (spiral iniş): sol/sag, 1/15/2 tur (15 = bir buçuk) → sarmal.sag.2\n` +
+    `- cam (cam boruda dikey düşüş): kisa/orta/uzun → cam.uzun\n` +
+    `- metalofon (bilye çarptıkça nota çalar): neseli/gizemli/yukselen → metalofon.neseli\n` +
+    `- civi (çivi tahtası, sıralamayı karıştırır): kisa/uzun → civi.uzun\n` +
+    `Parkur hep aşağı iner. 6-14 parça iyi bir uzunluk. Çeşitli parçalar kullan, ard arda aynı parçayı ikiden fazla koyma. Viraj ve sarmalların yönünü dönüşümlü seç (bir sol, bir sağ) ki parkur kendi içinden geçmesin; çakışma olursa site yönleri kendisi düzeltir.\n\n` +
+    `RENKLER (2-8): kirmizi, mavi, sari, yesil, mor, turuncu, pembe, turkuaz, beyaz, siyah. bilye: her renkten kaç bilye (1-4). isim: istekte kişi, takım ya da ülke adları varsa renklerle aynı sırada yaz (yoksa isim ekleme). ad: parkurun kısa adı. Boşlukları %20 yap, Türkçe harfleri olduğu gibi yazabilirsin.\n\n` +
+    `Örnek: ${SITE}?parca=duz.orta,dalga.4,viraj.sag,huni.sol,cam.orta,metalofon.neseli,merdiven.5&renk=kirmizi,mavi,sari&bilye=2&isim=Ali,Ay%C5%9Fe,Can&ad=Huni%20Macerasi\n\n` +
+    `Önce kısaca hangi parçaları neden seçtiğini anlat, sonra bağlantıyı kod bloğuna koymadan tek bir tıklanabilir bağlantı olarak ver. Ayrıntılı tarif: ${SITE}yapayzeka.md`;
+}
+function aiPrompt() {
+  const q = encodeURIComponent(aiText($('aiWish').value.trim()));
+  $('aiGpt').href = 'https://chatgpt.com/?q=' + q;
+  $('aiClaude').href = 'https://claude.ai/new?q=' + q;
+  $('aiGrok').href = 'https://grok.com/?q=' + q;
+}
+$('aiWish').oninput = aiPrompt;
+const openAi = () => { aiPrompt(); openModal('mAi'); };
+$('bAi').onclick = openAi; $('mAi0').onclick = openAi;
+document.querySelectorAll('#aiIdeas button').forEach(b => b.onclick = () => { $('aiWish').value = b.textContent; aiPrompt(); });
+$('aiGemini').onclick = () => {
+  const t = aiText($('aiWish').value.trim()), go = () => window.open('https://gemini.google.com/app', '_blank', 'noopener');
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { toast('İstem kopyalandı, Gemini\'ye yapıştır'); go(); }, () => { prompt('İstemi kopyala, sonra Gemini\'ye yapıştır:', t); go(); });
+};
+$('aiCopy').onclick = () => { const t = aiText($('aiWish').value.trim()); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('İstem kopyalandı. İstediğin yapay zekaya yapıştır.'), () => prompt('İstemi kopyala:', t)); };
+
 /* ---------- başlat ---------- */
 snd.on = S.sound; $('bCamT').textContent = CAMS[S.cam];
 renderRacers();
 rebuild('fit');
 requestAnimationFrame(frame);
-if (fromLink) setTimeout(() => toast(S.msg || 'Sana bir parkur gönderildi. Yarışı başlat!', 3500), 3400);
+if (fromAi) setTimeout(() => toast((fromAi.ad ? `“${fromAi.ad}” kuruldu. ` : 'Yapay zekanın parkuru kuruldu. ') + (fromAi.fixed ? 'İç içe geçen parçaları düzelttim. ' : '') + 'Yarışı başlat!', 4200), 3400);
+else if (fromLink) setTimeout(() => toast(S.msg || 'Sana bir parkur gönderildi. Yarışı başlat!', 3500), 3400);
 else if (!LS('seen')) { LS('seen', 1); setTimeout(() => openModal('mHelpM'), 3400); }
 // fiziği arka planda erkenden yükle
 setTimeout(() => loadPhysics().catch(() => { }), 1500);
@@ -790,7 +896,7 @@ setTimeout(() => loadPhysics().catch(() => { }), 1500);
 // test kancaları
 window.__tt = {
   S, get L() { return L; }, get marbles() { return marbles; }, get race() { return race; }, get mode() { return mode; },
-  startRace, stopRace, encode, decode, bad(p) { const T = decode(p); const l = layoutF(T); return [...l.bad].map(i => i + T[i].t); }, rebuild, setTrack(p) { S.track = decode(p); sel = -1; rebuild('fit'); }, select(i) { sel = i; rebuild(i); }, addPiece, camera, controls, renderer,
+  startRace, stopRace, encode, decode, parseAiTrack, autoFix, bad(p) { const T = decode(p); const l = layoutF(T); return [...l.bad].map(i => i + T[i].t); }, rebuild, setTrack(p) { S.track = decode(p); sel = -1; rebuild('fit'); }, select(i) { sel = i; rebuild(i); }, addPiece, camera, controls, renderer,
   // fizik hızlı simülasyon: render etmeden ilerlet
   async sim(sec, dt = 1 / 30) { for (let t = 0; t < sec && race && !race.done; t += dt) stepRace(dt); return race ? { t: race.t, done: race.done } : null; },
 };

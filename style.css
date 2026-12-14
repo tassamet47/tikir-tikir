@@ -184,3 +184,16 @@ body.rec .top,body.rec .dock,body.rec .hud,body.rec .insp,body.rec .warn,body.re
 .vout{width:100%;max-height:60vh;border-radius:14px;border:2px solid var(--line);background:#000}
 .nogl{position:fixed;inset:auto 20px 45% 20px;text-align:center;font:600 16px var(--fd)}
 @media (min-width:900px){.insp{left:auto;right:20px;transform:none;bottom:180px}@keyframes up{from{opacity:0;transform:translateY(14px)}}}
+
+/* yapay zeka */
+.ai-cta{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin:4px 0 12px;padding:12px 14px;border-radius:16px;border:2px solid var(--line);background:linear-gradient(135deg,#FFE9A8,#FFC9A8);box-shadow:var(--sh)}
+.ai-cta>span{font-size:30px}
+.ai-cta b{display:block;font:600 17px var(--fd)}
+.ai-cta small{display:block;font-size:13px;color:var(--mut);margin-top:2px}
+.ai-cta:active{transform:translateY(2px);box-shadow:0 1px 0 var(--line)}
+.fld textarea{border-radius:12px;border:2px solid var(--line);background:#fff;padding:10px 12px;font:16px var(--fu);resize:vertical;outline:none;min-height:76px}
+.fld textarea:focus{box-shadow:0 0 0 3px var(--yel)}
+.ideas{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 12px}
+.ideas button{border:1.5px solid var(--line);border-radius:20px;background:var(--paper2);padding:5px 11px;font:600 13px var(--fd)}
+.ai-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}

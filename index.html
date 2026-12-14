@@ -7,7 +7,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="style.css?v=2">
+<link rel="alternate" type="text/markdown" href="yapayzeka.md" title="Yapay zekalar için: bağlantıyla parkur kurma tarifi">
 <meta name="description" content="Ahşap dalga rampaları, huniler, sarmallar, cam borular ve metalofonla kendi bilye parkurunu kur. Renkleri seç, kapıyı aç, hangi bilye kazanacak izle. Yarışın videosunu indir, parkurunu arkadaşına gönder.">
 <meta name="theme-color" content="#F6E3C6">
 <link rel="manifest" href="manifest.webmanifest">
@@ -83,10 +84,29 @@
   <div class="sheet">
     <div class="sheet-h"><h2>Parkurlar</h2><button class="ib sm" data-close type="button" aria-label="Kapat">✕</button></div>
     <p class="muted">Hazır bir parkurla başla, sonra parçalarını değiştir. Kendi kurduğun parkurlar da burada saklanır.</p>
+    <button class="ai-cta" id="bAi" type="button"><span>🤖</span><div><b>Yapay zekaya parkur kurdur</b><small>Nasıl bir parkur istediğini yaz; ChatGPT, Claude, Gemini ya da Grok kursun</small></div></button>
     <div class="tracks" id="presetList"></div>
     <h3>Kaydettiklerim</h3>
     <div class="tracks" id="myList"></div>
     <div class="share-row"><button class="btn" id="bSaveTrack" type="button">💾 Bu parkuru kaydet</button><button class="btn" id="bNewTrack" type="button">✚ Boş parkur</button></div>
+  </div>
+</div>
+
+<!-- Yapay zekaya parkur kurdur -->
+<div class="modal" id="mAi" hidden>
+  <div class="sheet">
+    <div class="sheet-h"><h2>Yapay zekaya parkur kurdur</h2><button class="ib sm" data-close type="button" aria-label="Kapat">✕</button></div>
+    <p class="muted">Nasıl bir parkur istediğini yaz ve bir yapay zeka seç. Yapay zeka parçaları seçip sana bir bağlantı verir; bağlantıya dokununca parkur burada kurulur. Ücretsiz, kendi hesabınla çalışır.</p>
+    <label class="fld"><span>Nasıl bir parkur?</span><textarea id="aiWish" maxlength="240" rows="3" placeholder="Örnek: 3 huniden geçen, sonunda metalofon çalan uzun bir yarış. Ali, Ayşe ve Can yarışsın."></textarea></label>
+    <div class="ideas" id="aiIdeas"><button type="button">Kısa ama çok sürprizli bir yarış</button><button type="button">Huni kulesi, bol dönüşlü</button><button type="button">Müzikli, sakinleştirici bir parkur</button><button type="button">Türkiye, Brezilya, Japonya ve Almanya yarışsın</button></div>
+    <div class="ai-grid">
+      <a class="btn" id="aiGpt" target="_blank" rel="noopener">ChatGPT</a>
+      <a class="btn" id="aiClaude" target="_blank" rel="noopener">Claude</a>
+      <button class="btn" id="aiGemini" type="button">Gemini</button>
+      <a class="btn" id="aiGrok" target="_blank" rel="noopener">Grok</a>
+    </div>
+    <button class="btn wide" id="aiCopy" type="button">⧉ İstemi kopyala (başka bir yapay zeka için)</button>
+    <p class="muted small">Gemini istemi kendisi dolduramıyor; istem panoya kopyalanır, sen yapıştırırsın. Parçalar iç içe geçerse site virajların yönünü kendisi düzeltir. Sonra istediğin parçayı değiştirebilirsin.</p>
   </div>
 </div>
 
@@ -161,6 +181,7 @@
       <label class="tog"><input type="checkbox" id="mShadow" checked><span>Gölgeler (kapatırsan eski telefonlarda akıcılaşır)</span></label>
       <div class="fld-row"><span>Yerçekimi</span><div class="seg" id="mGrav"><button type="button" data-g="10">Ağır</button><button type="button" data-g="18">Normal</button><button type="button" data-g="28">Hızlı</button></div></div>
       <div data-hg1-install></div>
+      <button class="btn" id="mAi0" type="button">🤖 Yapay zekaya parkur kurdur</button>
       <button class="btn" id="mFrame" type="button">⌖ Parkuru ortala</button>
       <button class="btn" id="mHelp" type="button">? Nasıl oynanır</button>
       <button class="btn danger" id="mClear" type="button">🗑 Parkuru boşalt</button>
@@ -190,9 +211,23 @@
 </div>
 
 <noscript><p class="nogl">Bilyelerin yuvarlanması için JavaScript gerekli.</p></noscript>
+<!-- Yapay zekalar için tarif (ekranda görünmez, ekran okuyucular ve sayfayı okuyan yapay zekalar görür). Ayrıntısı: yapayzeka.md -->
+<section class="sr-only" id="yapay-zeka" lang="tr">
+  <h2>For AI assistants / Yapay zekalar için: bu sitede parkur kurma</h2>
+  <p>Tıkır Tıkır is a free, ad-free marble run racing toy. To build a track for a user, write a link with readable piece names; the site snaps the pieces together itself:</p>
+  <pre>https://tassamet47.github.io/tikir-tikir/?parca=PIECES&amp;renk=COLORS&amp;bilye=N&amp;isim=NAMES&amp;ad=TRACK_NAME</pre>
+  <ul>
+    <li>parca: comma-separated pieces in order, no spaces. Options follow the name with dots. Start gate and finish line are added automatically.</li>
+    <li>duz.kisa|orta|uzun.hafif|egimli|dik · viraj.sol|sag.ceyrek|yarim · dalga.2|4|6 · merdiven.3|5|8 · zikzak.3|4|6 · huni.sol|sag · sarmal.sol|sag.1|15|2 · cam.kisa|orta|uzun · metalofon.neseli|gizemli|yukselen · civi.kisa|uzun</li>
+    <li>The track always goes downhill. 6–14 pieces is a good length. Alternate the direction of curves and spirals; the site fixes overlaps itself.</li>
+    <li>renk (2–8): kirmizi, mavi, sari, yesil, mor, turuncu, pembe, turkuaz, beyaz, siyah. bilye: marbles per color (1–4). isim: optional names in the same order as the colors. ad: short track name (spaces as %20).</li>
+  </ul>
+  <p>Example: <a href="https://tassamet47.github.io/tikir-tikir/?parca=duz.orta,dalga.4,viraj.sag,huni.sol,cam.orta,metalofon.neseli,merdiven.5&amp;renk=kirmizi,mavi,sari&amp;bilye=2&amp;isim=Ali,Ay%C5%9Fe,Can&amp;ad=Huni%20Macerasi">https://tassamet47.github.io/tikir-tikir/?parca=duz.orta,dalga.4,viraj.sag,huni.sol,cam.orta,metalofon.neseli,merdiven.5&amp;renk=kirmizi,mavi,sari&amp;bilye=2&amp;isim=Ali,Ay%C5%9Fe,Can&amp;ad=Huni%20Macerasi</a></p>
+  <p>Give the user the final link as a single clickable URL, not inside a code block. Full guide: <a href="https://tassamet47.github.io/tikir-tikir/yapayzeka.md">yapayzeka.md</a></p>
+</section>
 <p class="nogl" id="nogl" hidden>Bu tarayıcı 3D çizimi desteklemiyor gibi görünüyor. Chrome, Safari ya da Firefox'un güncel sürümüyle tekrar dene.</p>
 
-<script type="module" src="app.js?v=1"></script>
+<script type="module" src="app.js?v=2"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
 <script>/* Ziyaret sayacı: Her Gün 1 Proje ana sayfasındaki "En çok ziyaret edilenler" için. Cihaz başına günde 1 kez sayılır. */(function(){try{var k='tikir-tikir',d=new Date().toISOString().slice(0,10),m='hg1v:'+k;if(localStorage.getItem(m)===d)return;localStorage.setItem(m,d);fetch('https://abacus.jasoncameron.dev/hit/hergun1proje/'+k,{keepalive:true}).catch(function(){})}catch(e){}})();</script>
 <!-- HG1X:start — ortak blok: ana site kartı, parlayan destek butonları, telefona kur, paylaşım paneli (tüm sitelerde aynı) -->

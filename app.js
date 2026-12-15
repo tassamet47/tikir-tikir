@@ -654,44 +654,119 @@ function updCamera(dt) {
     const k = camFollow.init ? 1 - Math.exp(-dt * 2) : 1; camFollow.init = true;
     camera.position.lerp(goal, k); controls.target.lerp(c, k); camera.lookAt(controls.target); return;
   }
-  // lider takibi: öndeki bilyeleri gören en iyi açıyı arar
+  // lider takibi: liderin bulunduğu parçanın "en iyi çekim" noktasına göre, bir sonrakine önceden dönerek
   const act = marbles.filter(m => !m.out && !m.fin).sort((x, y) => y.s - x.s);
   const lead = act[0] || null;
   const vert = camera.aspect < 1;
-  let tgt, targets = [];
-  if (!lead) { const f = L.list[L.list.length - 1]; tgt = new THREE.Vector3(0, 0, 0.9).applyMatrix4(f.m); targets = [tgt.clone()]; }
+  if (!L.shots) buildShots();
+  let tgt, targets = [], shot;
+  camFollow.ahead = null;
+  if (!lead) { const f = L.list[L.list.length - 1]; tgt = new THREE.Vector3(0, 0, 0.9).applyMatrix4(f.m); targets = [tgt.clone()]; shot = shotAt(L.prog.length - 1, L.total, 0); }
   else {
+    if (camFollow.lead !== lead) { camFollow.lead = lead; camFollow.ls = lead.s; }
+    const vs = Math.max(0, (lead.s - camFollow.ls) / Math.max(dt, 1e-3)); camFollow.ls = lead.s;
+    camFollow.vs = (camFollow.vs || 0) + (Math.min(vs, 5) - (camFollow.vs || 0)) * (1 - Math.exp(-dt * 3));
     targets = act.slice(0, 3).filter(m => m.pos.distanceTo(lead.pos) < 1.4).map(m => m.pos);
     tgt = lead.pos.clone(); let n = 1;
     for (let j = 1; j < targets.length; j++) { tgt.addScaledVector(targets[j], 0.5); n += 0.5; }
     tgt.multiplyScalar(1 / n);
     // biraz ileriye bak: bilyenin gideceği yer de görünsün
     const ah = L.prog[Math.min(L.prog.length - 1, lead.pi + 5)].p; tgt.lerp(ah, 0.15);
+    shot = shotAt(lead.pi, lead.s, camFollow.vs);
+    // yarım saniye sonra bilyenin olacağı yer: kamera oranın da görünmesini önceden ister
+    let ai = lead.pi; const sa = lead.s + Math.max(0.25, camFollow.vs * 0.5);
+    while (ai < L.prog.length - 1 && L.prog[ai].s < sa) ai++;
+    camFollow.ahead = L.prog[ai].p.clone().setY(L.prog[ai].p.y + R * 0.6);
+    // dönen parçalarda (huni, sarmal, kule) bakış noktası parçanın merkezine yaslanır: kamera bilyeyle savrulmaz
+    if (shot.an > 0) { tgt.x += (shot.c.x - tgt.x) * shot.an; tgt.z += (shot.c.z - tgt.z) * shot.an; }
   }
   let spread = 0; for (const p of targets) spread = Math.max(spread, p.distanceTo(tgt));
   // dikey ekranda yatay görüş dar: yayılan bilyeleri sığdıracak uzaklık
   const hf = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.min(1, camera.aspect));
   const baseD = Math.min(3.8, Math.max(vert ? 1.75 : 2.1, (Math.min(1.4, spread) + R * 3) / Math.tan(hf) * 0.95));
-  // yol yönü (yatay)
-  const i = lead ? lead.pi : L.prog.length - 1, a = L.prog[Math.max(0, i - 8)].p, b = L.prog[Math.min(L.prog.length - 1, i + 8)].p;
-  const d = b.clone().sub(a); d.y = 0; if (d.lengthSq() > 0.0004) camFollow.dir.lerp(d.normalize(), 1 - Math.exp(-dt * 1.5)).normalize();
   if (!camFollow.init) {
-    camFollow.init = true; camFollow.t.copy(tgt); camFollow.dist = baseD; camFollow.dk = 1;
-    camFollow.u = sph(camFollow.dir, 0, 50); camFollow.goalU = camFollow.u.clone(); camFollow.next = 0;
+    camFollow.init = true; camFollow.t.copy(tgt); camFollow.dist = baseD * shot.dk; camFollow.dk = shot.dk;
+    camFollow.u = shot.u.clone(); camFollow.vel = new THREE.Vector3(); camFollow.ovr = null; camFollow.next = 0; camFollow.sr = null;
   }
-  camFollow.t.lerp(tgt, 1 - Math.exp(-dt * 5));
-  camFollow.next -= dt;
-  if (camFollow.next <= 0) { camFollow.next = (camFollow.sr && camFollow.sr.i) ? 0 : camFollow.fast ? 0.08 : 0.18; chooseView(camFollow.t, targets, baseD); }
-  camFollow.u.lerp(camFollow.goalU, 1 - Math.exp(-dt * (camFollow.fast ? 6 : 2.6))).normalize();
-  camFollow.dist += (baseD * camFollow.dk - camFollow.dist) * (1 - Math.exp(-dt * 2));
+  camFollow.want = shot;
+  camFollow.t.lerp(tgt, 1 - Math.exp(-dt * 4.5));
+  camFollow.next -= dt; camFollow.hold = (camFollow.hold || 0) - dt;
+  if (camFollow.next <= 0) { camFollow.next = (camFollow.sr && camFollow.sr.i) ? 0 : camFollow.fast ? 0.08 : 0.15; chooseView(camFollow.t, targets, baseD); }
+  const goal = camFollow.ovr ? camFollow.ovr.u : shot.u, gdk = camFollow.ovr ? camFollow.ovr.dk : shot.dk;
+  // yumuşak yay: açısal hız sınırlı, ani savrulma yok
+  const k = camFollow.fast ? 3.6 : 1.8, vel = camFollow.vel;
+  vel.addScaledVector(goal.clone().sub(camFollow.u), k * k * dt).multiplyScalar(Math.max(0, 1 - 2 * k * dt));
+  const vmax = camFollow.fast ? 3 : 1.1; if (vel.length() > vmax) vel.setLength(vmax);
+  camFollow.u.addScaledVector(vel, dt).normalize();
+  camFollow.dk = gdk;
+  camFollow.dist += (baseD * gdk - camFollow.dist) * (1 - Math.exp(-dt * 1.6));
   camera.position.copy(camFollow.t).addScaledVector(camFollow.u, camFollow.dist);
   controls.target.copy(camFollow.t); camera.lookAt(camFollow.t);
 }
-// yön vektörü: yolun arkası (az=0) etrafında yatay açı az, yükseklik el (derece)
-function sph(dir, az, el) {
-  const back = dir.clone().multiplyScalar(-1), ca = Math.cos(az * Math.PI / 180), sa = Math.sin(az * Math.PI / 180);
-  const h = new THREE.Vector3(back.x * ca - back.z * sa, 0, back.x * sa + back.z * ca).normalize();
-  const ce = Math.cos(el * Math.PI / 180); return new THREE.Vector3(h.x * ce, Math.sin(el * Math.PI / 180), h.z * ce);
+// Her parça tipi için en iyi çekim: az = yolun arkasından yana açı, el = yükseklik (derece),
+// dk = uzaklık çarpanı, an = bakışın parça merkezine yaslanma oranı, side = kamera hangi yanda
+const SHOT = {
+  S: { az: 20, el: 42, dk: 1, an: 0 },
+  F: { az: 35, el: 52, dk: 1.05, an: 0.5 },
+  d: { az: 30, el: 46, dk: 1, an: 0 },                      // düz: yandan kovalama
+  v: { az: 60, el: 50, dk: 1.05, an: 0.12, side: 'bulge' },  // viraj: dış taraftan, tüm yay görünür
+  w: { az: 68, el: 42, dk: 1.2, an: 0.1 },                 // dalga: profilden, inip çıkışlar belli
+  m: { az: 65, el: 40, dk: 1.1, an: 0.1 },                 // merdiven: yandan basamaklar
+  z: { az: 90, el: 26, dk: 1.3, an: 0.85, side: 'x' },      // zikzak kule: kulenin karşısından, asansör gibi iner
+  h: { az: 15, el: 70, dk: 1.15, an: 0.85 },                // huni: tepeden, dönüşü sabit kadrajda izler
+  s: { az: 10, el: 38, dk: 1.3, an: 0.85 },                 // sarmal: eksene kilitli, bilye etrafında döner
+  t: { az: 70, el: 32, dk: 1.05, an: 0.2 },                 // cam boru: yandan
+  x: { az: 50, el: 42, dk: 0.9, an: 0.1 },                  // metalofon: yakın, tuşlar görünür
+  c: { az: 0, el: 58, dk: 1.1, an: 0.25 },                   // çivi tahtası: arkadan yukarıdan
+};
+const UP = new THREE.Vector3(0, 1, 0);
+function shotDir(back, side, az, el) {
+  const a = az * Math.PI / 180, e = el * Math.PI / 180;
+  const h = back.clone().multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a)).normalize();
+  return h.multiplyScalar(Math.cos(e)).addScaledVector(UP, Math.sin(e)).normalize();
+}
+function buildShots() {
+  const sh = L.list.map(() => ({ s0: Infinity, s1: 0 }));
+  L.prog.forEach(q => { const o = sh[q.i]; o.s0 = Math.min(o.s0, q.s); o.s1 = Math.max(o.s1, q.s); });
+  let prevSide = null;
+  L.list.forEach((it, k) => {
+    const cfg = SHOT[it.pc.t] || SHOT.d, r = it.route, o = sh[k];
+    const fwd = new THREE.Vector3(Math.sin(it.yaw), 0, Math.cos(it.yaw));
+    let dir = r[r.length - 1].clone().sub(r[0]); dir.y = 0;
+    if (dir.lengthSq() < 0.04 || 'hsz'.includes(it.pc.t)) dir = fwd.clone();
+    dir.normalize();
+    const box = new THREE.Box3(); r.forEach(p => box.expandByPoint(p));
+    o.c = it.disk ? it.disk.c.clone() : box.getCenter(new THREE.Vector3());
+    let side = new THREE.Vector3(dir.z, 0, -dir.x);
+    if (cfg.side === 'x') side.set(Math.cos(it.yaw), 0, -Math.sin(it.yaw));
+    else {
+      let pick = 0;
+      if (cfg.side === 'bulge') {
+        const mid = r[0].clone().add(r[r.length - 1]).multiplyScalar(0.5), cen = new THREE.Vector3();
+        r.forEach(p => cen.add(p)); cen.multiplyScalar(1 / r.length).sub(mid); cen.y = 0; pick = side.dot(cen);
+      }
+      // yoksa parkurun dışından içeri bak: diğer parçalar bilyenin önüne değil arkasına düşer
+      if (Math.abs(pick) < 0.05) { const out = o.c.clone().sub(L.center); out.y = 0; pick = out.lengthSq() > 0.09 ? side.dot(out.normalize()) : 0; }
+      if (Math.abs(pick) < 0.15 && prevSide) pick = side.dot(prevSide) || 1;
+      if (pick < 0) side.negate();
+    }
+    prevSide = side;
+    o.u = shotDir(dir.clone().negate(), side, cfg.az, cfg.el); o.dk = cfg.dk; o.an = cfg.an;
+  });
+  L.shots = sh;
+}
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// liderin konumuna göre istenen çekim: girişte öncekinden devralır, çıkışa yaklaşınca sonrakine önceden döner
+function shotAt(pi, s, vs) {
+  const sh = L.shots, k = L.prog[pi].i, o = sh[k], pv = sh[k - 1] || o, nx = sh[k + 1] || o;
+  const len = Math.max(0.01, o.s1 - o.s0), f = Math.min(1, Math.max(0, (s - o.s0) / len));
+  const tte = (o.s1 - s) / Math.max(0.3, vs); // çıkışa kalan süre
+  const wIn = 0.5 * (1 - sstep(0, 0.3, f)), wOut = 0.5 * Math.max(sstep(0.55, 1, f), 1 - sstep(0, 1.1, tte));
+  const w0 = Math.max(0, 1 - wIn - wOut), u = new THREE.Vector3(), c = new THREE.Vector3();
+  let dk = 0, an = 0;
+  for (const [q, w] of [[o, w0], [pv, wIn], [nx, wOut]]) { u.addScaledVector(q.u, w); dk += q.dk * w; an += q.an * w; c.addScaledVector(q.c, q.an * w); }
+  if (an > 1e-4) c.multiplyScalar(1 / an); else c.copy(o.c);
+  return { u: u.normalize(), dk, an, c };
 }
 const camRay = new THREE.Raycaster(); let occList = [];
 function refreshOccluders() {
@@ -710,42 +785,42 @@ function seen(from, targets, near) {
   for (const p of targets) if (pointSeen(from, p, near) && pointSeen(from, p.clone().add(UPR), near)) n++;
   return n;
 }
-const AZ = [0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180, 45, -45, 135, -135], EL = [50, 62, 38, 75, 26, 86, 14];
+const AZ = [0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180], EL = [50, 62, 38, 75, 26, 86, 14];
 function chooseView(t, targets, D) {
   const t0 = performance.now(); try { return chooseView0(t, targets, D); } finally { camFollow.cvN = (camFollow.cvN || 0) + 1; camFollow.cvT = (camFollow.cvT || 0) + performance.now() - t0; camFollow.cvMax = Math.max(camFollow.cvMax || 0, performance.now() - t0); }
 }
+const leadSeen = (from, p, near) => pointSeen(from, p, near) && pointSeen(from, p.clone().add(UPR), near);
+// Parçanın çekimi lideri görüyorsa onu kullan; bir şey öne girerse çekime en yakın açık açıyı ara
 function chooseView0(t, targets, D) {
   const near = occList.filter(o => o.s.center.distanceTo(t) - o.s.radius < D * 1.5 + 0.4).map(o => o.m);
-  const cands = [];
-  // mevcut açı (süreklilik) + ızgara
-  cands.push({ u: camFollow.goalU.clone(), dk: camFollow.dk, pref: 0 });
-  const ideal = sph(camFollow.dir, 0, 50);
-  for (const dk of [1, 1.5, 0.65]) for (const el of EL) for (const az of AZ) {
-    const u = sph(camFollow.dir, az, el);
-    const pref = u.angleTo(ideal) * 0.8 + u.angleTo(camFollow.goalU) * 1.2 + Math.abs(1 - dk) * 0.7 + 0.15;
-    cands.push({ u, dk, pref });
+  const want = camFollow.want, sr = camFollow.sr || (camFollow.sr = { i: 0, best: null, bestN: -1 });
+  if (!sr.i) {
+    const ah = camFollow.ahead, okAt = (u, dk) => { const f = t.clone().addScaledVector(u, D * dk); return leadSeen(f, targets[0], near) && (!ah || pointSeen(f, ah, near)); };
+    if (okAt(want.u, want.dk)) { if (camFollow.hold <= 0) camFollow.ovr = null; camFollow.fast = false; return; }
+    if (camFollow.ovr && okAt(camFollow.ovr.u, camFollow.ovr.dk)) { camFollow.fast = false; return; }
+  }
+  const back = want.u.clone(); back.y = 0; back.normalize(); const side = new THREE.Vector3(back.z, 0, -back.x);
+  const cur = camFollow.ovr ? camFollow.ovr.u : want.u, cands = [];
+  for (const dk of [1, 1.4, 0.7]) for (const el of EL) for (const az of AZ) {
+    const u = shotDir(back, side, az, el);
+    cands.push({ u, dk: want.dk * dk, pref: u.angleTo(want.u) * 1.2 + u.angleTo(cur) * 0.6 + Math.abs(1 - dk) * 0.7 });
   }
   cands.sort((x, y) => x.pref - y.pref);
-  // önce lideri (ilk hedef) tam gören, sonra en çok bilyeyi gören açı.
-  // Süre sınırı aşılırsa arama bir sonraki çağrıda kaldığı yerden sürer (sıra hep aynı).
-  const tb = performance.now(), full = 10 + targets.length - 1;
-  const sr = camFollow.sr || (camFollow.sr = { i: 0, best: null, bestN: -1 });
+  // Süre sınırı aşılırsa arama bir sonraki çağrıda kaldığı yerden sürer
+  const tb = performance.now(), ah = camFollow.ahead, full = 10 + targets.length - 1 + (ah ? 5 : 0);
   if (sr.i >= cands.length) { sr.i = 0; sr.best = null; sr.bestN = -1; }
   let found = null;
   for (; sr.i < cands.length; sr.i++) {
     if (performance.now() - tb > 4.5) break;
     const c = cands[sr.i], from = t.clone().addScaledVector(c.u, D * c.dk);
-    const lv = pointSeen(from, targets[0], near) && pointSeen(from, targets[0].clone().add(UPR), near);
-    const n = lv ? 10 + seen(from, targets.slice(1), near) : 0;
+    const n = leadSeen(from, targets[0], near) ? 10 + seen(from, targets.slice(1), near) + (ah && pointSeen(from, ah, near) ? 5 : 0) : 0;
     if (n === full) { found = c; break; }
     if (n > sr.bestN) { sr.bestN = n; sr.best = c; }
   }
-  if (found) { camFollow.goalU.copy(found.u); camFollow.dk = found.dk; sr.i = 0; sr.best = null; sr.bestN = -1; }
-  else if (sr.i >= cands.length && sr.best) { camFollow.goalU.copy(sr.best.u); camFollow.dk = sr.best.dk; }
-  else if (sr.best && sr.bestN >= 10) { camFollow.goalU.copy(sr.best.u); camFollow.dk = sr.best.dk; }
-  // şu anki kamera lideri göremiyorsa hızlı geç
-  const lv0 = pointSeen(camera.position, targets[0], near);
-  camFollow.fast = !lv0;
+  const use = found || ((sr.i >= cands.length || sr.bestN >= 10) && sr.best);
+  if (use) { camFollow.ovr = { u: use.u.clone(), dk: use.dk }; camFollow.hold = 0.8; }
+  if (found || sr.i >= cands.length) { sr.i = 0; sr.best = null; sr.bestN = -1; }
+  camFollow.fast = !pointSeen(camera.position, targets[0], near);
 }
 
 /* ---------- döngü ---------- */
@@ -972,10 +1047,11 @@ window.__tt = {
   startRace, stopRace, encode, decode, parseAiTrack, autoFix, bad(p) { const T = decode(p); const l = layoutF(T); return [...l.bad].map(i => i + T[i].t); }, rebuild, setTrack(p) { S.track = decode(p); sel = -1; rebuild('fit'); }, select(i) { sel = i; rebuild(i); }, addPiece, camera, controls, renderer,
   // takip kamerası testi: öndeki 3 bilye karede mi, bir parçanın arkasında mı?
   visTest(sec, dt = 1 / 30) {
-    const ray = new THREE.Raycaster(), stats = {}, nd = new THREE.Vector3(); let k = 0;
+    const ray = new THREE.Raycaster(), stats = { rot: [0, 0, 0] }, nd = new THREE.Vector3(), pf = new THREE.Vector3(), cf = new THREE.Vector3(); let k = 0;
     const occ = pickables.filter(m => !['glass', 'check', 'startBanner', 'dowel'].includes(m.userData.part.mat));
     for (let t = 0; t < sec && race && !race.done; t += dt) {
       stepRace(dt); updCamera(dt); camera.updateMatrixWorld();
+      camera.getWorldDirection(cf); if (race.started && k) { const w = cf.angleTo(pf) / dt * 57.3; stats.rot[0] += w; stats.rot[1] = Math.max(stats.rot[1], w); stats.rot[2]++; } pf.copy(cf);
       if (++k % 3 || !race.started) continue;
       const act = marbles.filter(m => !m.out && !m.fin).sort((x, y) => y.s - x.s).slice(0, 3);
       act.forEach((m, j) => {
@@ -983,6 +1059,7 @@ window.__tt = {
         const st = stats[key] || (stats[key] = [0, 0, 0]); st[1]++;
         nd.copy(m.pos).project(camera); const inF = Math.abs(nd.x) < 0.92 && Math.abs(nd.y) < 0.92 && nd.z < 1;
         const occA = occList.map(o => o.m), hid = !(pointSeen(camera.position, m.pos, occA) && pointSeen(camera.position, m.pos.clone().add(UPR), occA)), hits = [];
+        if (hid && !j && window.__dbg) { const d = m.pos.clone().sub(camera.position); ray.set(camera.position, d.clone().normalize()); ray.far = d.length() - R * 1.1; const h = ray.intersectObjects(occA, false)[0] || (ray.set(camera.position, m.pos.clone().add(UPR).sub(camera.position).normalize()), ray.intersectObjects(occA, false)[0]); const li = L.prog[m.pi].i; (stats.dbg = stats.dbg || []).push(ty + li + '>' + (h ? (h.object.userData.i === li ? 'self-' + h.object.userData.part?.mat : 'p' + h.object.userData.i + (h.object.userData.part?.mat || 'own')) : '?') + (camFollow.ovr ? ' O' : '') + (camFollow.fast ? ' F' : '')); }
         if (inF && !hid) st[0]++; else if (!inF) st[2]++;
         if (false) { const li = L.prog[m.pi].i, loc = m.pos.clone().applyMatrix4(L.list[li].m.clone().invert()); (stats.dbg = stats.dbg || []).push(loc.y.toFixed(2) + '/' + loc.z.toFixed(2) + ':' + (hits[0].object.userData.i === li ? 'self-' + hits[0].object.userData.part.mat : 'p' + hits[0].object.userData.i) + ':' + hits[0].distance.toFixed(1)); }
       });

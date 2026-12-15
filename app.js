@@ -554,7 +554,7 @@ function impact(m, imp) {
     if (performance.now() - (b.last || 0) > 70) { b.last = performance.now(); snd.bell(SCALES[b.scale][b.note], v); b.glow = 1; }
     return;
   }
-  const pc = S.track[L.prog[m.pi].i]; const mat = PIECES[pc.t].mat || 'wood';
+  const pr = L.prog[Math.min(m.pi, L.prog.length - 1)], pc = pr && S.track[pr.i]; const mat = (pc && PIECES[pc.t].mat) || 'wood';
   snd.wood(v * 0.8, mat.startsWith('plastic') || mat === 'glass' ? 1 : 0);
 }
 function respawn(m, back = 4) {
@@ -723,23 +723,24 @@ function rideCam(dt) {
   // yön: bilyenin gerçek hızı (yavaşken yolun yönü); kamera bilyeye yapışık, hemen arkasında ve oluk duvarının biraz üstünde
   const ahead = progAt(pi, s + 0.5), mp = lead ? lead.pos.clone() : progAt(pi, s);
   const fw = ahead.clone().sub(mp); fw.y *= 0.5;
-  if (lead) { const lv = lead.rb.linvel(), sp = Math.hypot(lv.x, lv.y, lv.z); if (sp > 0.35) fw.normalize().multiplyScalar(0.6).add(new THREE.Vector3(lv.x, lv.y * 0.5, lv.z).normalize()); }
+  if (lead) { const lv = lead.rb.linvel(), sp = Math.hypot(lv.x, lv.y, lv.z); if (sp > 0.35) fw.normalize().add(new THREE.Vector3(lv.x, lv.y * 0.5, lv.z).normalize().multiplyScalar(0.6)); }
   if (fw.lengthSq() < 1e-6) fw.copy(camRide.f); fw.normalize();
   const goal = mp.clone().addScaledVector(camRide.init ? camRide.f : fw, -0.3).add(new THREE.Vector3(0, R * 3.5, 0));
-  if (!camRide.init) { camRide.init = true; camRide.p.copy(goal); camRide.f.copy(fw); camRide.yaw = Math.atan2(fw.x, fw.z); camRide.roll = 0; }
-  camRide.f.lerp(fw, 1 - Math.exp(-dt * 5)).normalize();
-  camRide.p.lerp(goal, 1 - Math.exp(-dt * 14));
+  if (!camRide.init) { camRide.init = true; camRide.lk = false; camRide.p.copy(goal); camRide.f.copy(fw); camRide.yaw = Math.atan2(fw.x, fw.z); camRide.roll = 0; }
+  camRide.f.lerp(fw, 1 - Math.exp(-dt * 2.2)).normalize();
+  camRide.p.lerp(goal, 1 - Math.exp(-dt * 7));
   // virajda yatış: yön değişim hızına göre kamera hafifçe yana yatar
   const yaw = Math.atan2(camRide.f.x, camRide.f.z); let dy = yaw - camRide.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); camRide.yaw = yaw;
-  const rollT = Math.max(-0.35, Math.min(0.35, -dy / Math.max(dt, 1e-3) * 0.09));
-  camRide.roll += (rollT - camRide.roll) * (1 - Math.exp(-dt * 4));
+  const rollT = Math.max(-0.22, Math.min(0.22, -dy / Math.max(dt, 1e-3) * 0.07));
+  camRide.roll += (rollT - camRide.roll) * (1 - Math.exp(-dt * 1.8));
   // tahta üstünde tıkırdama: hızla artan küçük titreşim
-  const v = lead ? Math.min(1, (camFollow.vs || 0) / 3) : 0, tt = performance.now() / 1000, sh = 0.0025 * v;
-  camera.position.copy(camRide.p).add(new THREE.Vector3(Math.sin(tt * 53) * sh, Math.sin(tt * 71 + 1) * sh, 0));
+  const v = lead ? Math.min(1, (camFollow.vs || 0) / 3) : 0, tt = performance.now() / 1000, sh = 0.0012 * v;
+  camera.position.copy(camRide.p).add(new THREE.Vector3(Math.sin(tt * 23) * sh, Math.sin(tt * 31 + 1) * sh, 0));
   if (lead) { const vs = Math.max(0, (s - (camFollow.ls ?? s)) / Math.max(dt, 1e-3)); camFollow.vs = (camFollow.vs || 0) + (Math.min(vs, 5) - (camFollow.vs || 0)) * (1 - Math.exp(-dt * 3)); camFollow.ls = s; }
   const up = new THREE.Vector3(0, 1, 0).applyAxisAngle(camRide.f, camRide.roll);
   camera.up.copy(up);
-  camRide.look.copy(mp).addScaledVector(camRide.f, 0.4).add(new THREE.Vector3(0, -R * 1.6, 0));
+  const lk = mp.clone().addScaledVector(camRide.f, 0.4).add(new THREE.Vector3(0, -R * 1.6, 0));
+  if (camRide.lk) camRide.look.lerp(lk, 1 - Math.exp(-dt * 5)); else { camRide.look.copy(lk); camRide.lk = true; }
   controls.target.copy(camRide.look); camera.lookAt(camRide.look);
 }
 // Her parça tipi için en iyi çekim: az = yolun arkasından yana açı, el = yükseklik (derece),

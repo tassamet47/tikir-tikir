@@ -446,7 +446,7 @@ async function startRace(opt = {}) {
   finishInv.copy(L.list[L.list.length - 1].m).invert();
   mode = 'race'; body.classList.add('racing'); $('bPlayT').textContent = 'Durdur'; $('hud').hidden = false; updInsp();
   race = { t: -3.2, started: false, done: false, finN: 0, rec: !!opt.rec, slow: 1, slowUntil: 0, lastRank: 0, countN: 4, endT: null, followI: 0 };
-  camFollow.init = false;
+  camFollow.init = false; camRide.init = false;
   if (S.cam === 'free') fitCam(false);
 }
 function stopRace() {
@@ -632,11 +632,11 @@ function roundRect(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcT
 
 /* ---------- kamera ---------- */
 const camFollow = { init: false, t: new THREE.Vector3(), p: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1) };
-const CAMS = { follow: 'Takip', wide: 'Geniş', free: 'Serbest' };
+const CAMS = { follow: 'Takip', ride: 'Bilye gözü', wide: 'Geniş', free: 'Serbest' };
 $('bCam').onclick = () => {
-  const order = ['follow', 'wide', 'free']; S.cam = order[(order.indexOf(S.cam) + 1) % 3]; $('bCamT').textContent = CAMS[S.cam];
-  toast({ follow: 'Kamera öndeki bilyeyi takip eder.', wide: 'Kamera tüm parkuru gösterir.', free: 'Kamerayı parmağınla döndür.' }[S.cam]);
-  camFollow.init = false;
+  const order = ['follow', 'ride', 'wide', 'free']; S.cam = order[(order.indexOf(S.cam) + 1) % 4]; $('bCamT').textContent = CAMS[S.cam];
+  toast({ follow: 'Kamera öndeki bilyeyi takip eder.', ride: 'Kamera bilyelerle birlikte parkurda yuvarlanır.', wide: 'Kamera tüm parkuru gösterir.', free: 'Kamerayı parmağınla döndür.' }[S.cam]);
+  camFollow.init = false; camRide.init = false;
 };
 function updCamera(dt) {
   if (camGoal && mode === 'edit') {
@@ -645,6 +645,11 @@ function updCamera(dt) {
   }
   if (mode !== 'race') { controls.enabled = true; controls.update(); return; }
   const cm = rec ? vid.cam : S.cam;
+  // bilye gözü: geniş açı, yakın kesme düzlemi; diğer modlarda normale dön
+  const fovT = cm === 'ride' ? 72 : 42, nearT = cm === 'ride' ? 0.012 : 0.05;
+  if (Math.abs(camera.fov - fovT) > 0.05 || camera.near !== nearT) { camera.fov += (fovT - camera.fov) * (1 - Math.exp(-dt * 4)); if (Math.abs(camera.fov - fovT) < 0.1) camera.fov = fovT; camera.near = nearT; camera.updateProjectionMatrix(); }
+  if (cm !== 'ride') camera.up.set(0, 1, 0);
+  if (cm === 'ride') { controls.enabled = false; rideCam(dt); return; }
   if (cm === 'free') { controls.enabled = true; controls.update(); return; }
   controls.enabled = false;
   if (cm === 'wide') {
@@ -702,6 +707,40 @@ function updCamera(dt) {
   camFollow.dist += (baseD * gdk - camFollow.dist) * (1 - Math.exp(-dt * 1.6));
   camera.position.copy(camFollow.t).addScaledVector(camFollow.u, camFollow.dist);
   controls.target.copy(camFollow.t); camera.lookAt(camFollow.t);
+}
+// Bilye gözü: liderin hemen arkasında, oluğun içinde, bilye yüksekliğinde yuvarlanan kamera
+const camRide = { init: false, p: new THREE.Vector3(), look: new THREE.Vector3(), f: new THREE.Vector3(0, 0, 1), roll: 0, yaw: 0 };
+function progAt(pi, s) {
+  const P = L.prog; let i = Math.max(0, Math.min(P.length - 1, pi));
+  while (i < P.length - 1 && P[i].s < s) i++;
+  while (i > 0 && P[i - 1].s > s) i--;
+  const a = P[Math.max(0, i - 1)], b = P[i], t = b.s > a.s ? Math.min(1, Math.max(0, (s - a.s) / (b.s - a.s))) : 1;
+  return a.p.clone().lerp(b.p, t);
+}
+function rideCam(dt) {
+  const lead = marbles.filter(m => !m.out && !m.fin).sort((x, y) => y.s - x.s)[0];
+  const pi = lead ? lead.pi : L.prog.length - 1, s = lead ? lead.s : L.total;
+  // yön: bilyenin gerçek hızı (yavaşken yolun yönü); kamera bilyeye yapışık, hemen arkasında ve oluk duvarının biraz üstünde
+  const ahead = progAt(pi, s + 0.5), mp = lead ? lead.pos.clone() : progAt(pi, s);
+  const fw = ahead.clone().sub(mp); fw.y *= 0.5;
+  if (lead) { const lv = lead.rb.linvel(), sp = Math.hypot(lv.x, lv.y, lv.z); if (sp > 0.35) fw.normalize().multiplyScalar(0.6).add(new THREE.Vector3(lv.x, lv.y * 0.5, lv.z).normalize()); }
+  if (fw.lengthSq() < 1e-6) fw.copy(camRide.f); fw.normalize();
+  const goal = mp.clone().addScaledVector(camRide.init ? camRide.f : fw, -0.3).add(new THREE.Vector3(0, R * 3.5, 0));
+  if (!camRide.init) { camRide.init = true; camRide.p.copy(goal); camRide.f.copy(fw); camRide.yaw = Math.atan2(fw.x, fw.z); camRide.roll = 0; }
+  camRide.f.lerp(fw, 1 - Math.exp(-dt * 5)).normalize();
+  camRide.p.lerp(goal, 1 - Math.exp(-dt * 14));
+  // virajda yatış: yön değişim hızına göre kamera hafifçe yana yatar
+  const yaw = Math.atan2(camRide.f.x, camRide.f.z); let dy = yaw - camRide.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); camRide.yaw = yaw;
+  const rollT = Math.max(-0.35, Math.min(0.35, -dy / Math.max(dt, 1e-3) * 0.09));
+  camRide.roll += (rollT - camRide.roll) * (1 - Math.exp(-dt * 4));
+  // tahta üstünde tıkırdama: hızla artan küçük titreşim
+  const v = lead ? Math.min(1, (camFollow.vs || 0) / 3) : 0, tt = performance.now() / 1000, sh = 0.0025 * v;
+  camera.position.copy(camRide.p).add(new THREE.Vector3(Math.sin(tt * 53) * sh, Math.sin(tt * 71 + 1) * sh, 0));
+  if (lead) { const vs = Math.max(0, (s - (camFollow.ls ?? s)) / Math.max(dt, 1e-3)); camFollow.vs = (camFollow.vs || 0) + (Math.min(vs, 5) - (camFollow.vs || 0)) * (1 - Math.exp(-dt * 3)); camFollow.ls = s; }
+  const up = new THREE.Vector3(0, 1, 0).applyAxisAngle(camRide.f, camRide.roll);
+  camera.up.copy(up);
+  camRide.look.copy(mp).addScaledVector(camRide.f, 0.4).add(new THREE.Vector3(0, -R * 1.6, 0));
+  controls.target.copy(camRide.look); camera.lookAt(camRide.look);
 }
 // Her parça tipi için en iyi çekim: az = yolun arkasından yana açı, el = yükseklik (derece),
 // dk = uzaklık çarpanı, an = bakışın parça merkezine yaslanma oranı, side = kamera hangi yanda
@@ -1043,7 +1082,7 @@ setTimeout(() => loadPhysics().catch(() => { }), 1500);
 
 // test kancaları
 window.__tt = {
-  S, camFollow, get L() { return L; }, get marbles() { return marbles; }, get race() { return race; }, get mode() { return mode; },
+  S, camFollow, camRide, get L() { return L; }, get marbles() { return marbles; }, get race() { return race; }, get mode() { return mode; },
   startRace, stopRace, encode, decode, parseAiTrack, autoFix, bad(p) { const T = decode(p); const l = layoutF(T); return [...l.bad].map(i => i + T[i].t); }, rebuild, setTrack(p) { S.track = decode(p); sel = -1; rebuild('fit'); }, select(i) { sel = i; rebuild(i); }, addPiece, camera, controls, renderer,
   // takip kamerası testi: öndeki 3 bilye karede mi, bir parçanın arkasında mı?
   visTest(sec, dt = 1 / 30) {

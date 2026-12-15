@@ -151,7 +151,7 @@
     <p class="muted">Yarış baştan sona, sesiyle birlikte dikey (9:16) videoya kaydedilir. Kayıt tamamen tarayıcında yapılır, hiçbir yere yüklenmez.</p>
     <div class="seg" id="vCap"><button type="button" data-c="guess" class="on">Hangi renk kazanır?</button><button type="button" data-c="own">Kendi yazım</button><button type="button" data-c="none">Yazısız</button></div>
     <label class="fld" id="vOwnBox" hidden><span>Videonun üstündeki yazı</span><input id="vOwn" maxlength="40" placeholder="Örnek: Ali mi Ayşe mi?"></label>
-    <div class="seg" id="vCam"><button type="button" data-v="follow" class="on">🎥 Lideri takip et</button><button type="button" data-v="wide">🔭 Geniş açı</button></div>
+    <div class="seg" id="vCam"><button type="button" data-v="follow" class="on">🎥 Lideri takip et</button><button type="button" data-v="ride">🔮 Bilye gözü</button><button type="button" data-v="wide">🔭 Geniş açı</button></div>
     <label class="tog"><input type="checkbox" id="vRank" checked><span>Canlı sıralamayı videoda göster</span></label>
     <label class="tog"><input type="checkbox" id="vSlow" checked><span>Bitişe yaklaşınca ağır çekim</span></label>
     <div class="share-row"><button class="btn primary wide" id="vGo" type="button">● Kaydı başlat</button></div>
@@ -227,7 +227,7 @@
 </section>
 <p class="nogl" id="nogl" hidden>Bu tarayıcı 3D çizimi desteklemiyor gibi görünüyor. Chrome, Safari ya da Firefox'un güncel sürümüyle tekrar dene.</p>
 
-<script type="module" src="app.js?v=4"></script>
+<script type="module" src="app.js?v=5"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
 <script>/* Ziyaret sayacı: Her Gün 1 Proje ana sayfasındaki "En çok ziyaret edilenler" için. Cihaz başına günde 1 kez sayılır. */(function(){try{var k='tikir-tikir',d=new Date().toISOString().slice(0,10),m='hg1v:'+k;if(localStorage.getItem(m)===d)return;localStorage.setItem(m,d);fetch('https://abacus.jasoncameron.dev/hit/hergun1proje/'+k,{keepalive:true}).catch(function(){})}catch(e){}})();</script>
 <!-- HG1X:start — ortak blok: ana site kartı, parlayan destek butonları, telefona kur, paylaşım paneli (tüm sitelerde aynı) -->

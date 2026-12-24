@@ -8,7 +8,11 @@ import { snd, SCALES } from './audio.js?v=2';
 
 const $ = id => document.getElementById(id);
 const body = document.body;
-const DPR = Math.min(devicePixelRatio || 1, 2);
+const MOB = matchMedia('(pointer: coarse)').matches || innerWidth < 700;
+/* Kalite kademeleri: d = çözünürlük, sh = gölge haritası (0 = gölge yok), every = gölge kaç karede bir */
+const QS = [{ d: 0.85, sh: 0, every: 1 }, { d: 1, sh: 512, every: 3 }, { d: 1.3, sh: 1024, every: 2 }, { d: 2, sh: 2048, every: 1 }];
+let ql = MOB ? 2 : 3;
+const dpr = () => Math.min(devicePixelRatio || 1, QS[ql].d);
 const LS = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem('tikir:' + k)); localStorage.setItem('tikir:' + k, JSON.stringify(v)); } catch (e) { return null; } };
 
 /* ---------- bildirim + modallar ---------- */
@@ -130,9 +134,9 @@ const canvas = $('gl');
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
 catch (e) { $('nogl').hidden = false; throw e; }
-renderer.setPixelRatio(DPR); renderer.setSize(innerWidth, innerHeight, false);
+renderer.setPixelRatio(dpr()); renderer.setSize(innerWidth, innerHeight, false);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
-renderer.shadowMap.enabled = S.shadow; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = S.shadow; renderer.shadowMap.type = MOB ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.05, 200);
 camera.position.set(3.5, 3.2, 4.5);
@@ -151,9 +155,9 @@ scene.fog = new THREE.Fog(0xF1D1A6, 12, 40);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.55;
-const hemi = new THREE.HemisphereLight(0xFFF4E0, 0xC08A55, 1.15); scene.add(hemi);
+const hemi = new THREE.HemisphereLight(0xFFF4E0, MOB ? 0xDDB48A : 0xC08A55, MOB ? 2 : 1.15); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xFFE7C4, 2.3); sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 4;
+sun.shadow.mapSize.setScalar(QS[ql].sh || 512); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 4;
 scene.add(sun, sun.target);
 
 // zemin: halı/oyun minderi
@@ -163,7 +167,7 @@ const ground = (function () {
   x.fillStyle = g; x.fillRect(0, 0, 512, 512);
   x.strokeStyle = 'rgba(181,84,27,.10)'; x.lineWidth = 6; [90, 150, 210].forEach(r => { x.beginPath(); x.arc(256, 256, r, 0, Math.PI * 2); x.stroke(); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.CircleGeometry(14, 64), new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 }));
+  const m = new THREE.Mesh(new THREE.CircleGeometry(14, 64), MOB ? new THREE.MeshLambertMaterial({ map: t }) : new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 }));
   m.rotation.x = -Math.PI / 2; m.receiveShadow = true; scene.add(m); return m;
 })();
 
@@ -192,7 +196,8 @@ function bannerTex() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 const WT = woodTex(3), WT2 = woodTex(7);
-const std = (o) => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, ...o });
+// telefonda mat ahşap sade ışık modeliyle çizilir (kare başına yaklaşık 4 kat hafif); bilyeler parlak kalır
+const std = o => { if (!MOB) return new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, ...o }); const { roughness, metalness, ...m } = o; return new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, ...m }); };
 const MATS = {
   wood: std({ map: WT, color: 0xF4D3A1, roughness: 0.62 }),
   wood2: std({ map: WT2, color: 0xEDC28C, roughness: 0.58 }),
@@ -851,7 +856,7 @@ function chooseView0(t, targets, D) {
   if (sr.i >= cands.length) { sr.i = 0; sr.best = null; sr.bestN = -1; }
   let found = null;
   for (; sr.i < cands.length; sr.i++) {
-    if (performance.now() - tb > 4.5) break;
+    if (performance.now() - tb > (MOB ? 2.5 : 4.5)) break;
     const c = cands[sr.i], from = t.clone().addScaledVector(c.u, D * c.dk);
     const n = leadSeen(from, targets[0], near) ? 10 + seen(from, targets.slice(1), near) + (ah && pointSeen(from, ah, near) ? 5 : 0) : 0;
     if (n === full) { found = c; break; }
@@ -864,9 +869,24 @@ function chooseView0(t, targets, D) {
 }
 
 /* ---------- döngü ---------- */
-let lastT = performance.now();
+let lastT = performance.now(), shN = 0;
+/* Akıcılık denetçisi: kare hızı düşerse kaliteyi bir kademe indirir; indirmek işe yaramazsa (ör. pil tasarrufunda 30 fps sınırı) geri alıp bırakır. */
+function makeGov(level, apply, busy) {
+  let n = 0, s = 0, prev = 0, lock = false, warm = 40;
+  return dt => {
+    if (lock || dt <= 0) return;
+    if (busy() || dt > 0.3) { n = s = 0; return; }
+    if (warm-- > 0) return;
+    s += dt; n++; if (s < 1.4) return;
+    const f = n / s; n = s = 0;
+    if (prev) { if (f < prev * 1.06) { lock = true; apply(++level); return; } prev = 0; }
+    if (f < 45 && level > 0) { prev = f; warm = 15; apply(--level); }
+  };
+}
+const govern = makeGov(ql, l => { ql = l; resize(); const s = QS[l].sh, on = S.shadow && s > 0; if (s && sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } if (s) sun.shadow.mapSize.setScalar(s); sun.castShadow = on; }, () => !!rec || document.hidden);
 function frame(now) {
-  const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+  const rdt = (now - lastT) / 1000, dt = Math.min(0.05, rdt); lastT = now; govern(rdt);
+  { const sm = renderer.shadowMap, ev = rec ? 1 : QS[ql].every; sm.autoUpdate = ev === 1; if (ev > 1 && ++shN % ev === 0) sm.needsUpdate = true; }
   if (mode === 'race') stepRace(dt);
   updCamera(dt);
   renderer.render(scene, camera);
@@ -875,7 +895,7 @@ function frame(now) {
 }
 function resize() {
   if (rec) return;
-  const w = innerWidth, h = innerHeight; renderer.setPixelRatio(DPR); renderer.setSize(w, h, false);
+  const w = innerWidth, h = innerHeight; renderer.setPixelRatio(dpr()); renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);

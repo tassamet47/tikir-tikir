@@ -31,7 +31,7 @@ body.rec .top,body.rec .dock,body.rec .hud,body.rec .insp,body.rec .warn,body.re
 .pill svg{width:17px;height:17px}
 .pill.hot{background:var(--yel)}
 .racing .top .top-act>*:not(#bMenu){opacity:0;pointer-events:none}
-@media (max-width:380px){.pill span{display:none}.pill{width:40px;padding:0;justify-content:center}}
+@media (max-width:430px){.pill span{display:none}.pill{width:40px;padding:0;justify-content:center}}
 
 /* altlık */
 .dock{position:fixed;left:0;right:0;bottom:0;z-index:20;padding:0 0 calc(10px + var(--sb));display:flex;flex-direction:column;gap:9px;transition:transform .35s cubic-bezier(.3,.8,.3,1)}

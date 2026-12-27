@@ -1,4 +1,4 @@
-const CACHE='tikir-tikir-v8';
+const CACHE='tikir-tikir-v9';
 const FILES=['./','index.html','style.css?v=3','app.js?v=7','track.js?v=3','audio.js?v=2','manifest.webmanifest','icon-192.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('tikir-tikir-')&&x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});

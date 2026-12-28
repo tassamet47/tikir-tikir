@@ -2,6 +2,11 @@
 // Kaynak: Documents/ortak-gorsel/gorsel.js (oyunlardaki kopyaları elle değiştirme, tools ile dağıt).
 import * as T from 'three';
 export const TEL = matchMedia('(pointer:coarse)').matches;
+// telefonda gölge: 17 doku okuması yerine aradeğerli 4 okuma (kenar yine yumuşak)
+if (TEL) { const C = T.ShaderChunk, k = C.shadowmap_pars_fragment, i = k.indexOf('#if defined( SHADOWMAP_TYPE_PCF )', k.indexOf('float getShadow(')), j = k.indexOf('#elif defined( SHADOWMAP_TYPE_VSM )', i); if (i > 0 && j > i) C.shadowmap_pars_fragment = k.slice(0, i) + `#if defined( SHADOWMAP_TYPE_PCF ) || defined( SHADOWMAP_TYPE_PCF_SOFT )
+vec2 tx=vec2(1.)/shadowMapSize,uv=shadowCoord.xy*shadowMapSize-.5,f=fract(uv);uv=(floor(uv)+.5)*tx;f=smoothstep(0.,1.,f);
+shadow=mix(mix(texture2DCompare(shadowMap,uv,shadowCoord.z),texture2DCompare(shadowMap,uv+vec2(tx.x,0.),shadowCoord.z),f.x),mix(texture2DCompare(shadowMap,uv+vec2(0.,tx.y),shadowCoord.z),texture2DCompare(shadowMap,uv+tx,shadowCoord.z),f.x),f.y);
+` + k.slice(j); }
 const VS = 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}';
 const ORTAK = `precision highp float;varying vec2 u;uniform highp sampler2D tD;uniform mat4 iP,iV;uniform vec2 px;
 vec3 gor(vec2 q,float d){vec4 p=iP*vec4(q*2.-1.,d*2.-1.,1.);return p.xyz/p.w;}
@@ -91,7 +96,12 @@ export class Gorsel {
   }
 }
 // Kare süresine göre kademe düşürür; geri yükseltmez (gidip gelme göz yorar)
-export function koruyucu(adimlar, sinir = 24) { let ort = 16, n = 0, k = 0; return Object.assign(ms => { if (ms > 200 || document.hidden) return; ort += (ms - ort) * .03; if (++n < 120 || ort < sinir || k >= adimlar.length) return; adimlar[k++](); n = 0; ort = 16; }, { durum: () => [ort, k] }); }
+// ad verilirse bulunan kademe 7 gün hatırlanır: zayıf telefon her açılışta baştan takılmaz. Ölçüm kare sayısına değil süreye bağlı (yavaş cihaz da hızlı uyum sağlar)
+export function koruyucu(adimlar, sinir = 24, ad = '') {
+  let ort = 16, sure = 0, k = 0; const A = 'hg1-gk:' + ad, in_ = () => adimlar[k++]();
+  if (ad) try { const v = JSON.parse(localStorage.getItem(A) || 'null'); if (v && Date.now() - v.z < 6048e5) while (k < Math.min(v.k, adimlar.length)) in_(); } catch { }
+  return Object.assign(ms => { if (ms > 1000 || document.hidden) return; ort += (ms - ort) * Math.min(.3, ms / 500); if ((sure += ms) < 2200 || ort < sinir || k >= adimlar.length) return; in_(); sure = 0; ort = 16; if (ad) try { localStorage.setItem(A, JSON.stringify({ k, z: Date.now() })); } catch { } }, { durum: () => [ort, k] });
+}
 
 // ---- gökyüzü ışığı (HDR): yansıma ve dolgu ışığı buradan gelir
 export function ortam(rd, o) { // {ust, ufuk, yer, gun, yon:Vector3, gunG, bulut}
@@ -153,7 +163,7 @@ export function gurultu(rd, N = 256) {
   for (let o = 0, f = 4, g = .5; o < 5; o++, f *= 2, g *= .55) { const L = Float32Array.from({ length: f * f }, r), k = f / N; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let a = x * k, b = y * k; const i = a | 0, j = b | 0; a -= i; b -= j; a = a * a * (3 - 2 * a); b = b * b * (3 - 2 * b); const p = (i + 1) % f, q = (j + 1) % f; H[y * N + x] += g * ((L[j * f + i] * (1 - a) + L[j * f + p] * a) * (1 - b) + (L[q * f + i] * (1 - a) + L[q * f + p] * a) * b); } }
   let a = 9, b = 0; for (const h of H) { a = Math.min(a, h); b = Math.max(b, h); } for (let i = 0; i < H.length; i++) H[i] = (H[i] - a) / (b - a); const e = v => Math.max(0, Math.min(255, 127.5 + v * 1100));
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x, j = i * 4; D[j] = e(H[y * N + (x + N - 1) % N] - H[y * N + (x + 1) % N]); D[j + 1] = e(H[((y + N - 1) % N) * N + x] - H[((y + 1) % N) * N + x]); D[j + 2] = H[i] * 255; D[j + 3] = r() * 255; }
-  const t = new T.DataTexture(D, N, N); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = Math.min(8, rd.capabilities.getMaxAnisotropy()); t.needsUpdate = true; return t;
+  const t = new T.DataTexture(D, N, N); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = Math.min(TEL ? 2 : 8, rd.capabilities.getMaxAnisotropy()); t.needsUpdate = true; return t;
 }
 
 // ---- eski (Lambert) malzemenin yerine geçen PBR malzeme: aynı parametreler, üstüne ince yüzey dokusu
@@ -162,6 +172,10 @@ export const NZ = { value: null };
 export const hafif = s => { if (TEL) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', `#if defined( USE_ENVMAP ) && defined( STANDARD ) && defined( ENVMAP_TYPE_CUBE_UV )
 if(material.roughness<.5)radiance+=getIBLRadiance(geometryViewDir,geometryNormal,material.roughness)*smoothstep(.5,.36,material.roughness);
 #endif`); };
+// kendi malzemelerini kuran oyunlar için: telefonda bütün malzemeler hafif ışık yolunu kullanır (ilk çizimden önce çağır, yarı küre ışığını artır)
+export const hafifHepsi = () => { if (TEL && !T.ShaderChunk._hf) { T.ShaderChunk._hf = '1'; const s = { fragmentShader: '#include <lights_fragment_maps>' }; hafif(s); T.ShaderChunk.lights_fragment_maps = s.fragmentShader; } return TEL; };
+// ortam haritasının dağınık ışığı yerine, aynı renklerde ucuz yarı küre ışığı (yalnız telefonda)
+export const ortamIsik = (sc, o, g) => { if (!TEL) return; const h = sc.userData.oI ||= (() => { const l = new T.HemisphereLight(); sc.add(l); return l; })(); h.color.copy(o.ust).lerp(o.ufuk, .45); h.groundColor.copy(o.yer).lerp(o.ufuk, .2); h.intensity = Math.PI * g; };
 export class PBR extends T.MeshStandardMaterial {
   constructor(o = {}) { super({ roughness: .62, metalness: 0, ...o }); this.tane = o.map ? 0 : 1; }
   onBeforeCompile(s) { hafif(s); if (!this.tane || !NZ.value) return; s.uniforms.tNz = NZ; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 fx;varying vec3 vOz,vFx;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOz=position;vFx=fx;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vOz,vFx;uniform sampler2D tNz;').replace('#include <roughnessmap_fragment>', 'float gz=' + (TEL ? '.5' : 'texture2D(tNz,vec2(vOz.x+vOz.y*.71,vOz.z+vOz.y*.53)*.21).b') + ';float r0=vFx.x>0.?vFx.x:roughness,roughnessFactor=clamp(r0+(gz-.5)*.4*r0,.05,1.);diffuseColor.rgb*=.95+.1*gz;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=max(metalness,vFx.y);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vFx.z;'); }

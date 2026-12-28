@@ -1,5 +1,5 @@
 // Tıkır Tıkır · bilye parkuru atölyesi
-import * as THREE from 'three'; import { Gorsel } from './gorsel.js?v=1';
+import * as THREE from 'three'; import { Gorsel } from './gorsel.js?v=2';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { PIECES, ORDER, R, layout, buildPiece, encode, decode, vals } from './track.js?v=3';

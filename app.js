@@ -303,7 +303,7 @@ $('bUndo').onclick = () => {
 function addPiece(t) {
   if (mode !== 'edit') return;
   const at = sel >= 0 && sel < S.track.length - 1 ? sel + 1 : S.track.length - 1;
-  S.track.splice(at, 0, { t, p: { ...PIECES[t].def } }); sel = at; commit(at); snd.init(); snd.wood(0.6);
+  S.track.splice(at, 0, { t, p: { ...PIECES[t].def } }); sel = at; dispatchEvent(new CustomEvent('il',{detail:{parca:1}})); commit(at); snd.init(); snd.wood(0.6);
   if (L.bad.has(at)) toast('Bu parça başka bir parçanın içinden geçiyor. Yönünü değiştir ya da araya bir viraj ekle.', 3600);
 }
 const ICONS = {
@@ -594,7 +594,7 @@ function renderRank() {
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function endRace() {
   renderRank(); snd.roll(0);
-  const T = race.teams;
+  const T = race.teams; dispatchEvent(new CustomEvent('il',{detail:{yaris:1,bilye:marbles.length,_uzun:S.track.length,_bit:1}}));
   if (race.rec) { finishRec(); return; }
   showResult(T);
 }
@@ -997,6 +997,7 @@ function finishRec(cancel) {
   const done = () => {
     if (cancel) return;
     const type = (r.mime || 'video/webm').split(';')[0], ext = type.includes('mp4') ? 'mp4' : 'webm';
+    dispatchEvent(new CustomEvent('il',{detail:{video:1}}));
     const blob = new Blob(r.chunks, { type }), url = URL.createObjectURL(blob);
     const v = $('vOut'); v.src = url; v.play().catch(() => { });
     $('vDl').href = url; $('vDl').download = `tikir-tikir.${ext}`;

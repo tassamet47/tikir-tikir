@@ -485,7 +485,7 @@ function stepRace(dt) {
   let scale = 1;
   if (race.slowOn) scale = 0.35;
   race.t += dt * scale;
-  const steps = Math.min(12, Math.round(dt * scale * 240) || 1);
+  race.kal = (race.kal || 0) + dt * scale * 240; const steps = Math.min(12, Math.floor(race.kal)); race.kal = Math.min(1, race.kal - steps); // artan süre sonraki kareye: hız ekrandan bağımsız ve düzgün
   const gdt = -S.grav / 240;
   for (let s = 0; s < steps; s++) {
     world.step();
@@ -651,14 +651,14 @@ function updCamera(dt) {
   if (mode !== 'race') { controls.enabled = true; controls.update(); return; }
   const cm = rec ? vid.cam : S.cam;
   // bilye gözü: geniş açı, yakın kesme düzlemi; diğer modlarda normale dön
-  const fovT = cm === 'ride' ? 72 : 42, nearT = cm === 'ride' ? 0.012 : 0.05;
+  const fovT = cm === 'ride' ? 60 : 42, nearT = cm === 'ride' ? 0.012 : 0.05;
   if (Math.abs(camera.fov - fovT) > 0.05 || camera.near !== nearT) { camera.fov += (fovT - camera.fov) * (1 - Math.exp(-dt * 4)); if (Math.abs(camera.fov - fovT) < 0.1) camera.fov = fovT; camera.near = nearT; camera.updateProjectionMatrix(); }
   if (cm !== 'ride') camera.up.set(0, 1, 0);
   if (cm === 'ride') { controls.enabled = false; rideCam(dt); return; }
   if (cm === 'free') { controls.enabled = true; controls.update(); return; }
   controls.enabled = false;
   if (cm === 'wide') {
-    const c = L.center, r = L.radius, ang = race.t * 0.12 + 0.8;
+    const c = L.center, r = L.radius, ang = race.t * 0.03 + 0.8;
     const fov = camera.fov * Math.PI / 180, fit = r / Math.sin(Math.min(fov, 2 * Math.atan(Math.tan(fov / 2) * camera.aspect)) / 2) * 0.78;
     const goal = new THREE.Vector3(c.x + Math.sin(ang) * fit * 0.8, c.y + fit * 0.55, c.z + Math.cos(ang) * fit * 0.8);
     const k = camFollow.init ? 1 - Math.exp(-dt * 2) : 1; camFollow.init = true;
@@ -693,20 +693,20 @@ function updCamera(dt) {
   let spread = 0; for (const p of targets) spread = Math.max(spread, p.distanceTo(tgt));
   // dikey ekranda yatay görüş dar: yayılan bilyeleri sığdıracak uzaklık
   const hf = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.min(1, camera.aspect));
-  const baseD = Math.min(3.8, Math.max(vert ? 1.75 : 2.1, (Math.min(1.4, spread) + R * 3) / Math.tan(hf) * 0.95));
+  const baseD = Math.min(4.8, Math.max(vert ? 2.5 : 3, (Math.min(1.4, spread) + R * 3) / Math.tan(hf) * 0.95));
   if (!camFollow.init) {
     camFollow.init = true; camFollow.t.copy(tgt); camFollow.dist = baseD * shot.dk; camFollow.dk = shot.dk;
     camFollow.u = shot.u.clone(); camFollow.vel = new THREE.Vector3(); camFollow.ovr = null; camFollow.next = 0; camFollow.sr = null;
   }
   camFollow.want = shot;
-  camFollow.t.lerp(tgt, 1 - Math.exp(-dt * 4.5));
+  camFollow.t.lerp(tgt, 1 - Math.exp(-dt * 4.2));
   camFollow.next -= dt; camFollow.hold = (camFollow.hold || 0) - dt;
   if (camFollow.next <= 0) { camFollow.next = (camFollow.sr && camFollow.sr.i) ? 0 : camFollow.fast ? 0.08 : 0.15; chooseView(camFollow.t, targets, baseD); }
   const goal = camFollow.ovr ? camFollow.ovr.u : shot.u, gdk = camFollow.ovr ? camFollow.ovr.dk : shot.dk;
   // yumuşak yay: açısal hız sınırlı, ani savrulma yok
   const k = camFollow.fast ? 3.6 : 1.8, vel = camFollow.vel;
   vel.addScaledVector(goal.clone().sub(camFollow.u), k * k * dt).multiplyScalar(Math.max(0, 1 - 2 * k * dt));
-  const vmax = camFollow.fast ? 3 : 1.1; if (vel.length() > vmax) vel.setLength(vmax);
+  const vmax = camFollow.fast ? 1.8 : .7; if (vel.length() > vmax) vel.setLength(vmax);
   camFollow.u.addScaledVector(vel, dt).normalize();
   camFollow.dk = gdk;
   camFollow.dist += (baseD * gdk - camFollow.dist) * (1 - Math.exp(-dt * 1.6));
@@ -736,10 +736,10 @@ function rideCam(dt) {
   camRide.p.lerp(goal, 1 - Math.exp(-dt * 7));
   // virajda yatış: yön değişim hızına göre kamera hafifçe yana yatar
   const yaw = Math.atan2(camRide.f.x, camRide.f.z); let dy = yaw - camRide.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); camRide.yaw = yaw;
-  const rollT = Math.max(-0.22, Math.min(0.22, -dy / Math.max(dt, 1e-3) * 0.07));
+  const rollT = 0; // yana yatma yok;
   camRide.roll += (rollT - camRide.roll) * (1 - Math.exp(-dt * 1.8));
   // tahta üstünde tıkırdama: hızla artan küçük titreşim
-  const v = lead ? Math.min(1, (camFollow.vs || 0) / 3) : 0, tt = performance.now() / 1000, sh = 0.0012 * v;
+  const v = lead ? Math.min(1, (camFollow.vs || 0) / 3) : 0, tt = performance.now() / 1000, sh = 0 * v;
   camera.position.copy(camRide.p).add(new THREE.Vector3(Math.sin(tt * 23) * sh, Math.sin(tt * 31 + 1) * sh, 0));
   if (lead) { const vs = Math.max(0, (s - (camFollow.ls ?? s)) / Math.max(dt, 1e-3)); camFollow.vs = (camFollow.vs || 0) + (Math.min(vs, 5) - (camFollow.vs || 0)) * (1 - Math.exp(-dt * 3)); camFollow.ls = s; }
   const up = new THREE.Vector3(0, 1, 0).applyAxisAngle(camRide.f, camRide.roll);

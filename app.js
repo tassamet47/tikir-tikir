@@ -1,5 +1,5 @@
 // Tıkır Tıkır · bilye parkuru atölyesi
-import * as THREE from 'three';
+import * as THREE from 'three'; import { Gorsel } from './gorsel.js?v=1';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { PIECES, ORDER, R, layout, buildPiece, encode, decode, vals } from './track.js?v=3';
@@ -138,6 +138,10 @@ renderer.setPixelRatio(dpr()); renderer.setSize(innerWidth, innerHeight, false);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = S.shadow; renderer.shadowMap.type = MOB ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
+// ortak ışık hattı: parıltı, köşe gölgesi, renk; telefonda hafif kademe
+const gor = new Gorsel(renderer, MOB ? 1 : 2); Object.assign(gor.a, { ao: .9, aoR: .25, bloom: .5, esik: 1.1, poz: .8, doy: .9, kon: .12, kar: .2 }); const gorBoy = new THREE.Vector2(); let gorK = -1;
+function cizim() { renderer.getDrawingBufferSize(gorBoy); const k = rec ? (MOB ? 1 : 2) : [0, 0, 1, 2][ql]; if (gorBoy.x !== gor.w || gorBoy.y !== gor.h || k !== gorK) { gorK = k; gor.kal = k; gor.boyut(gorBoy.x, gorBoy.y); } gor.ciz(scene, camera, sun); }
+
 const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.05, 200);
 camera.position.set(3.5, 3.2, 4.5);
 const controls = new OrbitControls(camera, canvas);
@@ -614,7 +618,7 @@ $('resShare').onclick = () => {
 };
 function resultCard(T) {
   const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
-  renderer.render(scene, camera);
+  cizim();
   x.fillStyle = '#F6E3C6'; x.fillRect(0, 0, W, H);
   const iw = canvas.width, ih = canvas.height, sc = Math.max(W / iw, 760 / ih);
   x.drawImage(canvas, (W - iw * sc) / 2, 0, iw * sc, ih * sc);
@@ -889,7 +893,7 @@ function frame(now) {
   { const sm = renderer.shadowMap, ev = rec ? 1 : QS[ql].every; sm.autoUpdate = ev === 1; if (ev > 1 && ++shN % ev === 0) sm.needsUpdate = true; }
   if (mode === 'race') stepRace(dt);
   updCamera(dt);
-  renderer.render(scene, camera);
+  cizim();
   if (rec) recFrame();
   requestAnimationFrame(frame);
 }

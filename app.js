@@ -1,5 +1,5 @@
 // Tıkır Tıkır · bilye parkuru atölyesi
-import * as THREE from 'three'; import { Gorsel } from './gorsel.js?v=2';
+import * as THREE from 'three'; import { Gorsel } from './gorsel.js?v=3';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { PIECES, ORDER, R, layout, buildPiece, encode, decode, vals } from './track.js?v=3';
@@ -10,8 +10,8 @@ const $ = id => document.getElementById(id);
 const body = document.body;
 const MOB = matchMedia('(pointer: coarse)').matches || innerWidth < 700;
 /* Kalite kademeleri: d = çözünürlük, sh = gölge haritası (0 = gölge yok), every = gölge kaç karede bir */
-const QS = [{ d: 0.85, sh: 0, every: 1 }, { d: 1, sh: 512, every: 3 }, { d: 1.3, sh: 1024, every: 2 }, { d: 2, sh: 2048, every: 1 }];
-let ql = MOB ? 2 : 3;
+const QS = MOB ? [{ d: 1.5, sh: 1024, every: 2 }, { d: 1.75, sh: 1536, every: 2 }, { d: 2, sh: 2048, every: 2 }, { d: 2, sh: 2048, every: 2 }] : [{ d: 0.85, sh: 0, every: 1 }, { d: 1, sh: 512, every: 3 }, { d: 1.3, sh: 1024, every: 2 }, { d: 2, sh: 2048, every: 1 }];
+let ql = 3;
 const dpr = () => Math.min(devicePixelRatio || 1, QS[ql].d);
 const LS = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem('tikir:' + k)); localStorage.setItem('tikir:' + k, JSON.stringify(v)); } catch (e) { return null; } };
 
@@ -140,7 +140,7 @@ renderer.shadowMap.enabled = S.shadow; renderer.shadowMap.type = MOB ? THREE.PCF
 const scene = new THREE.Scene();
 // ortak ışık hattı: parıltı, köşe gölgesi, renk; telefonda hafif kademe
 const gor = new Gorsel(renderer, MOB ? 1 : 2); Object.assign(gor.a, { ao: .9, aoR: .25, bloom: .5, esik: 1.1, poz: .8, doy: .9, kon: .12, kar: .2 }); const gorBoy = new THREE.Vector2(); let gorK = -1;
-function cizim() { renderer.getDrawingBufferSize(gorBoy); const k = rec ? (MOB ? 1 : 2) : [0, 0, 1, 2][ql]; if (gorBoy.x !== gor.w || gorBoy.y !== gor.h || k !== gorK) { gorK = k; gor.kal = k; gor.boyut(gorBoy.x, gorBoy.y); } gor.ciz(scene, camera, sun); }
+function cizim() { renderer.getDrawingBufferSize(gorBoy); const k = rec ? (MOB ? 1 : 2) : (MOB ? [1, 1, 1, 2] : [0, 0, 1, 2])[ql]; if (gorBoy.x !== gor.w || gorBoy.y !== gor.h || k !== gorK) { gorK = k; gor.kal = k; gor.boyut(gorBoy.x, gorBoy.y); } gor.ciz(scene, camera, sun); }
 
 const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.05, 200);
 camera.position.set(3.5, 3.2, 4.5);

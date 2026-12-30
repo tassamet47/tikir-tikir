@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <link rel="alternate" type="text/markdown" href="yapayzeka.md" title="Yapay zekalar için: bağlantıyla parkur kurma tarifi">
 <meta name="description" content="Rampa, huni ve sarmalla kendi marble run parkurunu kur, renkleri yarıştır, isim yazıp kura çek, videosunu indir. Ücretsiz 3D bilye yarışı oyunu.">
 <meta name="theme-color" content="#F6E3C6">
@@ -50,6 +50,7 @@
 
 <div class="hud" id="hud" hidden>
   <div class="hud-t"><span id="hudT">0.0</span><small>sn</small></div>
+  <p class="tahn" id="tahN" hidden>Kim kazanır? Dokun, seç</p>
   <ol class="rank" id="rank"></ol>
 </div>
 <div class="count" id="count" hidden></div>
@@ -135,6 +136,7 @@
   <div class="sheet center">
     <div class="podium" id="podium"></div>
     <h2 id="resTitle">Kırmızı kazandı!</h2>
+    <p class="tahs" id="resTah" hidden></p>
     <ol class="reslist" id="resList"></ol>
     <div class="share-row">
       <button class="btn primary" id="resAgain" type="button">↻ Tekrar yarıştır</button>
@@ -235,7 +237,7 @@
 <p class="nogl" id="nogl" hidden>Bu tarayıcı 3D çizimi desteklemiyor gibi görünüyor. Chrome, Safari ya da Firefox'un güncel sürümüyle tekrar dene.</p>
 
 <script type="module" src="ek.js?v=11"></script>
-<script type="module" src="app.js?v=11"></script>
+<script type="module" src="app.js?v=12"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
 <script>/* Ziyaret sayacı: Her Gün 1 Proje ana sayfasındaki "En çok ziyaret edilenler" için. Cihaz başına günde 1 kez sayılır. */(function(){try{var k='tikir-tikir',d=new Date().toISOString().slice(0,10),m='hg1v:'+k;if(localStorage.getItem(m)===d)return;localStorage.setItem(m,d);fetch('https://abacus.jasoncameron.dev/hit/hergun1proje/'+k,{keepalive:true}).catch(function(){})}catch(e){}})();</script>
 <!-- HAK:start (tools/seo.mjs üretir) -->

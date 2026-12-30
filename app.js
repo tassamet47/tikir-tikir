@@ -454,7 +454,7 @@ async function startRace(opt = {}) {
   buildWorld(); spawnMarbles();
   finishInv.copy(L.list[L.list.length - 1].m).invert();
   mode = 'race'; body.classList.add('racing'); $('bPlayT').textContent = 'Durdur'; $('hud').hidden = false; updInsp();
-  race = { t: -3.2, started: false, done: false, finN: 0, rec: !!opt.rec, slow: 1, slowUntil: 0, lastRank: 0, countN: 4, endT: null, followI: 0 };
+  race = { t: -3.2, started: false, done: false, finN: 0, rec: !!opt.rec, slow: 1, slowUntil: 0, lastRank: 0, countN: 4, endT: null, followI: 0, tah: null };
   camFollow.init = false; camRide.init = false;
   if (S.cam === 'free') fitCam(false);
 }
@@ -586,9 +586,11 @@ function teams() {
   T.sort((a, b) => (a.fin && b.fin) ? a.fin.rank - b.fin.rank : a.fin ? -1 : b.fin ? 1 : (a.out !== b.out ? (a.out ? 1 : -1) : b.best - a.best));
   return T;
 }
+// Kazananı tahmin: geri sayım bitene kadar listeden bir renk seçilir
+$('rank').addEventListener('pointerdown', e => { const l = e.target.closest('li'); if (!l || !race || race.started || race.rec) return; race.tah = l.dataset.k; snd.wood(0.4); renderRank(); });
 function renderRank() {
-  const T = teams();
-  $('rank').innerHTML = T.map((t, i) => `<li class="${t.out ? 'out' : ''} ${t.fin ? 'fin' : ''}"><em>${t.fin && t.fin.rank === 0 ? '🏆' : i + 1}</em><i style="--c:${colorOf(t.k).c}"></i>${esc(nameOf(t.k))}<small>${t.fin ? t.fin.t.toFixed(2) + ' sn' : t.out ? (t.why || 'elendi') : ''}</small></li>`).join('');
+  const T = teams(), sec = !race.started && !race.rec && T.length > 1; if (sec) T.sort((a, b) => S.racers.on.indexOf(a.k) - S.racers.on.indexOf(b.k)); $('hud').classList.toggle('sec', sec); $('tahN').hidden = !sec;
+  $('rank').innerHTML = T.map((t, i) => `<li data-k="${t.k}" class="${t.out ? 'out' : ''} ${t.fin ? 'fin' : ''} ${race.tah === t.k ? 'tah' : ''}"><em>${t.fin && t.fin.rank === 0 ? '🏆' : i + 1}</em><i style="--c:${colorOf(t.k).c}"></i>${esc(nameOf(t.k))}<small>${t.fin ? t.fin.t.toFixed(2) + ' sn' : t.out ? (t.why || 'elendi') : ''}</small></li>`).join('');
   race.teams = T;
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -606,6 +608,8 @@ function showResult(T) {
   const w = T[0];
   $('resTitle').textContent = w && w.fin ? `${nameOf(w.k)} kazandı!` : 'Kimse bitişe ulaşamadı 😅';
   $('resList').innerHTML = T.map((t, i) => `<li><span>${i + 1}.</span><i style="--c:${colorOf(t.k).c}"></i>${esc(nameOf(t.k))}<small>${t.fin ? t.fin.t.toFixed(2) + ' sn' : (t.why || 'elendi')}</small></li>`).join('');
+  const th = race && race.tah, tn = $('resTah'); tn.hidden = !th || !(w && w.fin);
+  if (!tn.hidden) { const b = w.k === th, n = b ? (LS('tahmin') || 0) + 1 : 0; LS('tahmin', n); tn.textContent = b ? (n > 1 ? `Bildin, üst üste ${n}. kez!` : 'Tahminin tuttu!') : `Tahminin ${nameOf(th)} idi, ${T.findIndex(t => t.k === th) + 1}. oldu.`; }
   openModal('mResult');
 }
 $('resAgain').onclick = () => { stopRace(); startRace(); };

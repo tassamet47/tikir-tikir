@@ -95,6 +95,10 @@ body.rec .top,body.rec .dock,body.rec .hud,body.rec .insp,body.rec .warn,body.re
 .rank li small{margin-left:auto;font-size:12px;color:var(--mut);padding-left:6px}
 .rank li.out{opacity:.5;text-decoration:line-through}
 .rank li.fin{background:#FFF0B8}
+.rank li.tah{border-color:#A8431C;box-shadow:0 0 0 2px #A8431C}
+.tahn{margin:0;align-self:flex-start;background:#A8431C;color:#fff;border-radius:10px;padding:5px 10px;font:600 15px var(--fd)}
+.hud.sec .rank li{pointer-events:auto;cursor:pointer;min-height:40px}
+.tahs{margin:0 0 10px;font:600 17px var(--fd);color:#A8431C}
 .count{position:fixed;inset:0;z-index:16;display:grid;place-items:center;pointer-events:none;font:700 min(34vw,190px)/1 var(--fd);color:#fff;-webkit-text-stroke:6px var(--line);paint-order:stroke;text-shadow:0 8px 0 var(--line)}
 .count.go{color:var(--yel)}
 .count span{animation:cnt .9s ease-out both}

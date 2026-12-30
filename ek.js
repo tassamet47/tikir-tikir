@@ -1,5 +1,5 @@
 // Tıkır Tıkır: günlük görevler, başarımlar, bilgi kartı albümü, istatistik, kayıt taşıma, erişilebilirlik. Site 'il' olayı gönderir, burası sayar.
-import * as I from './ilerleme.js?v=11';
+import * as I from './ilerleme.js?v=12';
 let birik = 0;
 addEventListener('il', e => { const d = e.detail; for (const k in d) if (k === '_bit') { birik += d[k]; if (birik >= .99) { birik = 0; var bit = 1; } } else k[0] === '_' ? I.enc(k.slice(1), d[k]) : I.say(k, d[k]); if (bit) I.oyna(0); });
 I.kur({ ad: 'tikir-tikir', sade: 1, kayit: ["tikir:state"], font: "'Outfit',system-ui,sans-serif", renk: {"z": "#FFF9EF", "k": "#FCEFD9", "dk": "#ead6b2", "y": "#3A2618", "s": "#6d5543", "v": "#A8431C", "yr": "#A8431C"}, para: { ad: '', ver() { } }, adi: { gorev: 'Görevler', hediye: 'Günün kartı' },
